@@ -1,0 +1,2630 @@
+{
+ "settings": {
+  "budget": 200.0,
+  "max_meat": 2,
+  "fish": 1,
+  "auto": {
+   "on": true,
+   "weekday": 6,
+   "time": "08:30"
+  },
+  "mail": {
+   "on": false,
+   "user": "",
+   "to": [],
+   "host": "smtp.mail.me.com",
+   "port": 587,
+   "url": ""
+  }
+ },
+ "articles": {
+  "kartoffeln": {
+   "id": "kartoffeln",
+   "name": "Kartoffeln",
+   "unit": "g",
+   "pack": 2500.0,
+   "price": 3.0,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "zwiebeln": {
+   "id": "zwiebeln",
+   "name": "Zwiebeln",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 1.2,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "knoblauch": {
+   "id": "knoblauch",
+   "name": "Knoblauch",
+   "unit": "Stk",
+   "pack": 3.0,
+   "price": 0.9,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "moehren": {
+   "id": "moehren",
+   "name": "Möhren",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 1.0,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "suppengruen": {
+   "id": "suppengruen",
+   "name": "Suppengrün",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.5,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "zucchini": {
+   "id": "zucchini",
+   "name": "Zucchini",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.7,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "kuerbis": {
+   "id": "kuerbis",
+   "name": "Hokkaido-Kürbis",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 2.3,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "paprika": {
+   "id": "paprika",
+   "name": "Paprika",
+   "unit": "Stk",
+   "pack": 3.0,
+   "price": 2.2,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "gurke": {
+   "id": "gurke",
+   "name": "Salatgurke",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.8,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "tomaten": {
+   "id": "tomaten",
+   "name": "Tomaten",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 1.6,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "champignons": {
+   "id": "champignons",
+   "name": "Champignons",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 2.0,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "lauch": {
+   "id": "lauch",
+   "name": "Lauch",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.9,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "blumenkohl": {
+   "id": "blumenkohl",
+   "name": "Blumenkohl",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 2.2,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "weisskohl": {
+   "id": "weisskohl",
+   "name": "Weißkohl",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.8,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "spargel": {
+   "id": "spargel",
+   "name": "Spargel",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 4.5,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "salat": {
+   "id": "salat",
+   "name": "Kopfsalat",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.2,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "zitrone": {
+   "id": "zitrone",
+   "name": "Zitronen",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.4,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "bananen": {
+   "id": "bananen",
+   "name": "Bananen",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 1.7,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "aepfel": {
+   "id": "aepfel",
+   "name": "Äpfel",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 2.0,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "clementinen": {
+   "id": "clementinen",
+   "name": "Clementinen",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 2.0,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "obst": {
+   "id": "obst",
+   "name": "Obst der Saison",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 2.5,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "gemuese_angebot": {
+   "id": "gemuese_angebot",
+   "name": "Salat und Gemüse nach Angebot",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 5.0,
+   "cat": "Obst & Gemüse",
+   "stock": false
+  },
+  "vollkornbrot": {
+   "id": "vollkornbrot",
+   "name": "Vollkornbrot",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 2.0,
+   "cat": "Brot & Backwaren",
+   "stock": false
+  },
+  "toast": {
+   "id": "toast",
+   "name": "Toast oder Aufbackbrötchen",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.3,
+   "cat": "Brot & Backwaren",
+   "stock": false
+  },
+  "burgerbroetchen": {
+   "id": "burgerbroetchen",
+   "name": "Burgerbrötchen (6er)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.3,
+   "cat": "Brot & Backwaren",
+   "stock": false
+  },
+  "wraps": {
+   "id": "wraps",
+   "name": "Weizen-Wraps (8er)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.5,
+   "cat": "Brot & Backwaren",
+   "stock": false
+  },
+  "milch": {
+   "id": "milch",
+   "name": "Milch 1,5 %",
+   "unit": "ml",
+   "pack": 1000.0,
+   "price": 1.0,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "joghurt": {
+   "id": "joghurt",
+   "name": "Naturjoghurt 3,5 %",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 0.8,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "quark": {
+   "id": "quark",
+   "name": "Speisequark",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 1.2,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "butter": {
+   "id": "butter",
+   "name": "Butter",
+   "unit": "g",
+   "pack": 250.0,
+   "price": 1.2,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "gouda": {
+   "id": "gouda",
+   "name": "Gouda",
+   "unit": "g",
+   "pack": 400.0,
+   "price": 3.2,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "kaesescheiben": {
+   "id": "kaesescheiben",
+   "name": "Käsescheiben (10er)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.7,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "reibekaese": {
+   "id": "reibekaese",
+   "name": "Reibekäse",
+   "unit": "g",
+   "pack": 200.0,
+   "price": 1.7,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "emmentaler": {
+   "id": "emmentaler",
+   "name": "Emmentaler gerieben",
+   "unit": "g",
+   "pack": 200.0,
+   "price": 1.7,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "hartkaese": {
+   "id": "hartkaese",
+   "name": "Hartkäse am Stück",
+   "unit": "g",
+   "pack": 200.0,
+   "price": 2.5,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "mozzarella": {
+   "id": "mozzarella",
+   "name": "Mozzarella",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.9,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "feta": {
+   "id": "feta",
+   "name": "Hirtenkäse",
+   "unit": "g",
+   "pack": 200.0,
+   "price": 1.3,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "aufschnitt": {
+   "id": "aufschnitt",
+   "name": "Aufschnitt (Putenbrust, Kochschinken)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.5,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "aufstrich": {
+   "id": "aufstrich",
+   "name": "Frischkäse oder Hummus",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.2,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "eier": {
+   "id": "eier",
+   "name": "Eier (10er)",
+   "unit": "Stk",
+   "pack": 10.0,
+   "price": 3.2,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "sahne": {
+   "id": "sahne",
+   "name": "Kochsahne",
+   "unit": "ml",
+   "pack": 200.0,
+   "price": 0.8,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "schmand": {
+   "id": "schmand",
+   "name": "Schmand",
+   "unit": "g",
+   "pack": 200.0,
+   "price": 0.7,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "spaetzle": {
+   "id": "spaetzle",
+   "name": "Spätzle (Kühlregal)",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 1.6,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "gnocchi": {
+   "id": "gnocchi",
+   "name": "Gnocchi",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 0.9,
+   "cat": "Kühlregal",
+   "stock": false
+  },
+  "haehnchenbrust": {
+   "id": "haehnchenbrust",
+   "name": "Hähnchenbrust",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 4.8,
+   "cat": "Fleisch & Fisch",
+   "stock": false
+  },
+  "haehnchenschenkel": {
+   "id": "haehnchenschenkel",
+   "name": "Hähnchenschenkel",
+   "unit": "g",
+   "pack": 1500.0,
+   "price": 5.3,
+   "cat": "Fleisch & Fisch",
+   "stock": false
+  },
+  "putenschnitzel": {
+   "id": "putenschnitzel",
+   "name": "Putenschnitzel",
+   "unit": "g",
+   "pack": 600.0,
+   "price": 6.0,
+   "cat": "Fleisch & Fisch",
+   "stock": false
+  },
+  "hackfleisch": {
+   "id": "hackfleisch",
+   "name": "Hackfleisch gemischt",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 4.7,
+   "cat": "Fleisch & Fisch",
+   "stock": false
+  },
+  "wiener": {
+   "id": "wiener",
+   "name": "Wiener Würstchen",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 2.8,
+   "cat": "Fleisch & Fisch",
+   "stock": false
+  },
+  "fischstaebchen": {
+   "id": "fischstaebchen",
+   "name": "Fischstäbchen (450 g)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 2.8,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "seelachs": {
+   "id": "seelachs",
+   "name": "TK-Seelachsfilet",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 7.5,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "tk_erbsen": {
+   "id": "tk_erbsen",
+   "name": "TK-Erbsen",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 1.8,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "tk_erbsen_moehren": {
+   "id": "tk_erbsen_moehren",
+   "name": "TK-Erbsen und Möhren",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 1.6,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "tk_brokkoli": {
+   "id": "tk_brokkoli",
+   "name": "TK-Brokkoli",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 2.0,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "tk_rahmspinat": {
+   "id": "tk_rahmspinat",
+   "name": "TK-Rahmspinat",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 2.2,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "tk_blattspinat": {
+   "id": "tk_blattspinat",
+   "name": "TK-Blattspinat",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 2.0,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "tk_mischgemuese": {
+   "id": "tk_mischgemuese",
+   "name": "TK-Gemüsemischung",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 2.0,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "tk_kraeuter": {
+   "id": "tk_kraeuter",
+   "name": "TK-Kräuter",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.9,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "tk_bratlinge": {
+   "id": "tk_bratlinge",
+   "name": "TK-Gemüsebratlinge",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 2.3,
+   "cat": "Tiefkühl",
+   "stock": false
+  },
+  "nudeln": {
+   "id": "nudeln",
+   "name": "Vollkornnudeln",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 0.95,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "spaghetti": {
+   "id": "spaghetti",
+   "name": "Vollkorn-Spaghetti",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 0.95,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "lasagneplatten": {
+   "id": "lasagneplatten",
+   "name": "Lasagneplatten",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 1.2,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "reis": {
+   "id": "reis",
+   "name": "Reis",
+   "unit": "g",
+   "pack": 1000.0,
+   "price": 1.8,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "milchreis": {
+   "id": "milchreis",
+   "name": "Milchreis",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 0.9,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "couscous": {
+   "id": "couscous",
+   "name": "Couscous",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 1.2,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "griess": {
+   "id": "griess",
+   "name": "Weichweizengrieß",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 0.7,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "rote_linsen": {
+   "id": "rote_linsen",
+   "name": "Rote Linsen",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 1.7,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "tellerlinsen": {
+   "id": "tellerlinsen",
+   "name": "Tellerlinsen",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 1.3,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "kichererbsen": {
+   "id": "kichererbsen",
+   "name": "Kichererbsen (Dose)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.8,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "kidneybohnen": {
+   "id": "kidneybohnen",
+   "name": "Kidneybohnen (Dose)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.7,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "weisse_bohnen": {
+   "id": "weisse_bohnen",
+   "name": "Weiße Bohnen (Dose)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.7,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "mais": {
+   "id": "mais",
+   "name": "Mais (Dose)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.8,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "tomaten_passiert": {
+   "id": "tomaten_passiert",
+   "name": "Passierte Tomaten (500 g)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.7,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "tomaten_gehackt": {
+   "id": "tomaten_gehackt",
+   "name": "Gehackte Tomaten (Dose)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.6,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "kokosmilch": {
+   "id": "kokosmilch",
+   "name": "Kokosmilch (Dose)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.1,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "apfelmus": {
+   "id": "apfelmus",
+   "name": "Apfelmus (Glas)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.9,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "sauerkirschen": {
+   "id": "sauerkirschen",
+   "name": "Sauerkirschen (Glas)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.8,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "rosinen": {
+   "id": "rosinen",
+   "name": "Rosinen",
+   "unit": "g",
+   "pack": 200.0,
+   "price": 0.9,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "roestzwiebeln": {
+   "id": "roestzwiebeln",
+   "name": "Röstzwiebeln",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.9,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "paniermehl": {
+   "id": "paniermehl",
+   "name": "Paniermehl",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.6,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "hefe": {
+   "id": "hefe",
+   "name": "Trockenhefe",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.5,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "thunfisch": {
+   "id": "thunfisch",
+   "name": "Thunfisch (Dose)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.2,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "haferflocken": {
+   "id": "haferflocken",
+   "name": "Haferflocken",
+   "unit": "g",
+   "pack": 500.0,
+   "price": 0.7,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "muesli": {
+   "id": "muesli",
+   "name": "Müsli ohne Zuckerzusatz",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 2.0,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "marmelade": {
+   "id": "marmelade",
+   "name": "Marmelade oder Honig",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.8,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "knaecke": {
+   "id": "knaecke",
+   "name": "Knäckebrot oder Zwieback",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 0.9,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "nussmus": {
+   "id": "nussmus",
+   "name": "Nussmus oder gemahlene Nüsse",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 2.5,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "vorrat": {
+   "id": "vorrat",
+   "name": "Rücklage Öl, Mehl, Zucker, Gewürze, Brühe, Senf",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 8.0,
+   "cat": "Vorratsregal",
+   "stock": false
+  },
+  "kaffee": {
+   "id": "kaffee",
+   "name": "Kaffee, ganze Bohnen (Wochenanteil)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 4.5,
+   "cat": "Getränke & Kaffee",
+   "stock": false
+  },
+  "tee": {
+   "id": "tee",
+   "name": "Tee (Wochenanteil)",
+   "unit": "Stk",
+   "pack": 1.0,
+   "price": 1.5,
+   "cat": "Getränke & Kaffee",
+   "stock": false
+  },
+  "saft": {
+   "id": "saft",
+   "name": "Fruchtsaft",
+   "unit": "ml",
+   "pack": 1000.0,
+   "price": 1.2,
+   "cat": "Getränke & Kaffee",
+   "stock": false
+  }
+ },
+ "recipes": {
+  "r01": {
+   "id": "r01",
+   "name": "Spaghetti mit Linsen-Bolognese",
+   "kind": "veg",
+   "side": "nudeln",
+   "minutes": 35,
+   "months": [],
+   "items": [
+    {
+     "a": "spaghetti",
+     "n": 1000.0
+    },
+    {
+     "a": "rote_linsen",
+     "n": 400.0
+    },
+    {
+     "a": "tomaten_passiert",
+     "n": 3.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "moehren",
+     "n": 300.0,
+     "opt": true
+    },
+    {
+     "a": "hartkaese",
+     "n": 100.0,
+     "opt": true
+    }
+   ],
+   "steps": "Zwiebeln und fein gewürfelte Möhren anbraten. Linsen und passierte Tomaten dazu, mit etwas Wasser 20 Minuten köcheln. Mit Spaghetti und geriebenem Käse servieren.",
+   "hint": "Portion vor dem Salzen abnehmen, Nudeln klein schneiden.",
+   "active": true
+  },
+  "r02": {
+   "id": "r02",
+   "name": "Ofengemüse mit Kartoffeln und Kräuterquark",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 55,
+   "months": [
+    9,
+    10,
+    11,
+    12,
+    1,
+    2
+   ],
+   "items": [
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "zucchini",
+     "n": 2.0,
+     "opt": true
+    },
+    {
+     "a": "kuerbis",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "moehren",
+     "n": 300.0,
+     "opt": true
+    },
+    {
+     "a": "quark",
+     "n": 1000.0
+    },
+    {
+     "a": "milch",
+     "n": 100.0
+    },
+    {
+     "a": "tk_kraeuter",
+     "n": 1.0
+    }
+   ],
+   "steps": "Alles in Spalten schneiden, mit Öl und Salz mischen und bei 200 °C 40 Minuten backen. Quark mit Milch und Kräutern glatt rühren.",
+   "hint": "Gemüse weich garen und in handliche Stücke schneiden.",
+   "active": true
+  },
+  "r03": {
+   "id": "r03",
+   "name": "Hähnchen-Reis-Pfanne mit Erbsen und Möhren",
+   "kind": "fleisch",
+   "side": "reis",
+   "minutes": 35,
+   "months": [],
+   "items": [
+    {
+     "a": "haehnchenbrust",
+     "n": 500.0
+    },
+    {
+     "a": "reis",
+     "n": 600.0
+    },
+    {
+     "a": "tk_erbsen_moehren",
+     "n": 1000.0
+    },
+    {
+     "a": "sahne",
+     "n": 200.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 100.0,
+     "opt": true
+    }
+   ],
+   "steps": "Reis kochen. Fleisch in kleinen Stücken anbraten, Zwiebeln und Gemüse dazu, mit Sahne und etwas Brühe 10 Minuten garen. Reis unterheben.",
+   "hint": "Fleisch sehr klein schneiden.",
+   "active": true
+  },
+  "r04": {
+   "id": "r04",
+   "name": "Linseneintopf mit Brot",
+   "kind": "veg",
+   "side": "brot",
+   "minutes": 50,
+   "months": [],
+   "items": [
+    {
+     "a": "tellerlinsen",
+     "n": 500.0
+    },
+    {
+     "a": "suppengruen",
+     "n": 1.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 800.0
+    },
+    {
+     "a": "schmand",
+     "n": 200.0
+    },
+    {
+     "a": "vollkornbrot",
+     "n": 1.0
+    }
+   ],
+   "steps": "Suppengrün und Kartoffeln würfeln, anbraten. Linsen und 2 l Brühe dazu und 40 Minuten kochen. Mit Schmand und Brot servieren.",
+   "hint": "Portion leicht zerdrücken.",
+   "active": true
+  },
+  "r05": {
+   "id": "r05",
+   "name": "Fischstäbchen mit Kartoffelpüree und Rahmspinat",
+   "kind": "fisch",
+   "side": "kartoffeln",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "fischstaebchen",
+     "n": 2.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "milch",
+     "n": 400.0
+    },
+    {
+     "a": "butter",
+     "n": 50.0
+    },
+    {
+     "a": "tk_rahmspinat",
+     "n": 1000.0
+    }
+   ],
+   "steps": "Kartoffeln weich kochen und mit warmer Milch und Butter stampfen. Fischstäbchen im Ofen backen, Spinat erwärmen.",
+   "hint": "Fischstäbchen auf Gräten prüfen und zerteilen.",
+   "active": true
+  },
+  "r06": {
+   "id": "r06",
+   "name": "Gemüsepizza vom Blech",
+   "kind": "veg",
+   "side": "brot",
+   "minutes": 50,
+   "months": [],
+   "items": [
+    {
+     "a": "hefe",
+     "n": 1.0
+    },
+    {
+     "a": "mozzarella",
+     "n": 3.0
+    },
+    {
+     "a": "mais",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "paprika",
+     "n": 2.0,
+     "opt": true
+    },
+    {
+     "a": "champignons",
+     "n": 250.0,
+     "opt": true
+    },
+    {
+     "a": "tomaten_passiert",
+     "n": 1.0
+    }
+   ],
+   "steps": "Aus 800 g Mehl, Hefe, Wasser, Öl und Salz einen Teig kneten und 45 Minuten gehen lassen. Zwei Bleche belegen und bei 220 °C 18 Minuten backen.",
+   "hint": "In Streifen schneiden, Rand weglassen, wenn er hart ist.",
+   "active": true
+  },
+  "r07": {
+   "id": "r07",
+   "name": "Tomatensuppe, danach Pfannkuchen mit Apfelmus",
+   "kind": "suess",
+   "side": "mehl",
+   "minutes": 50,
+   "months": [],
+   "items": [
+    {
+     "a": "eier",
+     "n": 8.0
+    },
+    {
+     "a": "milch",
+     "n": 1000.0
+    },
+    {
+     "a": "apfelmus",
+     "n": 2.0
+    },
+    {
+     "a": "tomaten_gehackt",
+     "n": 2.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 100.0,
+     "opt": true
+    },
+    {
+     "a": "sahne",
+     "n": 200.0
+    }
+   ],
+   "steps": "Zwiebeln anbraten, Tomaten und Brühe dazu, 15 Minuten kochen und mit Sahne pürieren. Aus 500 g Mehl, Eiern und Milch Pfannkuchen backen.",
+   "hint": "Pfannkuchen gut durchbacken und einrollen.",
+   "active": true
+  },
+  "r08": {
+   "id": "r08",
+   "name": "Chili sin Carne (mild) mit Reis",
+   "kind": "veg",
+   "side": "reis",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "kidneybohnen",
+     "n": 2.0
+    },
+    {
+     "a": "mais",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "tomaten_gehackt",
+     "n": 2.0
+    },
+    {
+     "a": "rote_linsen",
+     "n": 250.0
+    },
+    {
+     "a": "reis",
+     "n": 600.0
+    },
+    {
+     "a": "paprika",
+     "n": 2.0,
+     "opt": true
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    }
+   ],
+   "steps": "Zwiebeln und Paprika anbraten. Linsen, Tomaten und Wasser dazu, 20 Minuten kochen. Bohnen und Mais zugeben. Mit Reis servieren.",
+   "hint": "Bohnen zerdrücken, Schärfe erst am Tisch.",
+   "active": true
+  },
+  "r09": {
+   "id": "r09",
+   "name": "Kartoffelsuppe mit Würstchen als Einlage",
+   "kind": "fleisch",
+   "side": "kartoffeln",
+   "minutes": 45,
+   "months": [],
+   "items": [
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "suppengruen",
+     "n": 1.0
+    },
+    {
+     "a": "schmand",
+     "n": 200.0
+    },
+    {
+     "a": "wiener",
+     "n": 1.0
+    }
+   ],
+   "steps": "Kartoffeln und Suppengrün würfeln, in 2 l Brühe 25 Minuten kochen und grob pürieren. Schmand einrühren, Würstchen darin erwärmen.",
+   "hint": "Würstchen längs vierteln und klein schneiden, nie in Scheiben.",
+   "active": true
+  },
+  "r10": {
+   "id": "r10",
+   "name": "Nudeln mit Brokkoli-Käse-Soße",
+   "kind": "veg",
+   "side": "nudeln",
+   "minutes": 30,
+   "months": [],
+   "items": [
+    {
+     "a": "nudeln",
+     "n": 1000.0
+    },
+    {
+     "a": "tk_brokkoli",
+     "n": 1000.0
+    },
+    {
+     "a": "sahne",
+     "n": 400.0
+    },
+    {
+     "a": "reibekaese",
+     "n": 200.0
+    }
+   ],
+   "steps": "Nudeln kochen, Brokkoli die letzten 6 Minuten mitkochen. Sahne erhitzen, Käse darin schmelzen und alles mischen.",
+   "hint": "Brokkoliröschen eignen sich gut als Fingerfood.",
+   "active": true
+  },
+  "r11": {
+   "id": "r11",
+   "name": "Hähnchenschenkel mit Möhren und Kartoffeln",
+   "kind": "fleisch",
+   "side": "kartoffeln",
+   "minutes": 70,
+   "months": [],
+   "items": [
+    {
+     "a": "haehnchenschenkel",
+     "n": 1500.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 1800.0
+    },
+    {
+     "a": "moehren",
+     "n": 1000.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    }
+   ],
+   "steps": "Gemüse mit Öl und Salz auf ein Blech geben, gewürzte Schenkel darauflegen und bei 190 °C 55 Minuten backen.",
+   "hint": "Fleisch vom Knochen lösen und auf kleine Knochen prüfen.",
+   "active": true
+  },
+  "r12": {
+   "id": "r12",
+   "name": "Kartoffelpuffer mit Apfelmus",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 50,
+   "months": [],
+   "items": [
+    {
+     "a": "kartoffeln",
+     "n": 2500.0
+    },
+    {
+     "a": "eier",
+     "n": 4.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "apfelmus",
+     "n": 2.0
+    }
+   ],
+   "steps": "Kartoffeln und Zwiebeln reiben und gut ausdrücken. Mit Eiern und 80 g Mehl mischen, salzen und portionsweise ausbacken.",
+   "hint": "Nicht zu knusprig backen.",
+   "active": true
+  },
+  "r13": {
+   "id": "r13",
+   "name": "Gemüse-Lasagne mit Spinat und Zucchini",
+   "kind": "veg",
+   "side": "nudeln",
+   "minutes": 75,
+   "months": [],
+   "items": [
+    {
+     "a": "lasagneplatten",
+     "n": 500.0
+    },
+    {
+     "a": "tk_blattspinat",
+     "n": 750.0
+    },
+    {
+     "a": "tomaten_passiert",
+     "n": 2.0
+    },
+    {
+     "a": "reibekaese",
+     "n": 200.0
+    },
+    {
+     "a": "zucchini",
+     "n": 2.0
+    },
+    {
+     "a": "milch",
+     "n": 750.0
+    },
+    {
+     "a": "butter",
+     "n": 60.0
+    }
+   ],
+   "steps": "Aus Butter, 60 g Mehl und Milch eine helle Soße kochen. Spinat, Zucchini, Tomaten und Platten schichten, mit Käse bei 180 °C 40 Minuten backen.",
+   "hint": "Gut abkühlen lassen und klein schneiden.",
+   "active": true
+  },
+  "r14": {
+   "id": "r14",
+   "name": "Käsespätzle mit Röstzwiebeln und Salat",
+   "kind": "veg",
+   "side": "nudeln",
+   "minutes": 30,
+   "months": [],
+   "items": [
+    {
+     "a": "spaetzle",
+     "n": 1000.0
+    },
+    {
+     "a": "emmentaler",
+     "n": 400.0
+    },
+    {
+     "a": "roestzwiebeln",
+     "n": 1.0
+    },
+    {
+     "a": "salat",
+     "n": 1.0
+    }
+   ],
+   "steps": "Spätzle nach Packung garen und mit Käse in der Pfanne schmelzen. Mit Röstzwiebeln und Salat servieren.",
+   "hint": "Ohne Röstzwiebeln anbieten.",
+   "active": true
+  },
+  "r15": {
+   "id": "r15",
+   "name": "Mildes Gemüse-Curry mit Kichererbsen und Reis",
+   "kind": "veg",
+   "side": "reis",
+   "minutes": 35,
+   "months": [],
+   "items": [
+    {
+     "a": "kokosmilch",
+     "n": 2.0
+    },
+    {
+     "a": "kichererbsen",
+     "n": 2.0
+    },
+    {
+     "a": "tk_mischgemuese",
+     "n": 1000.0
+    },
+    {
+     "a": "reis",
+     "n": 600.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    }
+   ],
+   "steps": "Zwiebeln anbraten, etwas mildes Currypulver dazu. Gemüse, Kichererbsen und Kokosmilch 15 Minuten köcheln. Mit Reis servieren.",
+   "hint": "Kichererbsen zerdrücken.",
+   "active": true
+  },
+  "r16": {
+   "id": "r16",
+   "name": "Pellkartoffeln mit Kräuterquark und Rohkost",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 35,
+   "months": [],
+   "items": [
+    {
+     "a": "kartoffeln",
+     "n": 2500.0
+    },
+    {
+     "a": "quark",
+     "n": 1000.0
+    },
+    {
+     "a": "milch",
+     "n": 100.0
+    },
+    {
+     "a": "tk_kraeuter",
+     "n": 1.0
+    },
+    {
+     "a": "gurke",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "moehren",
+     "n": 300.0,
+     "opt": true
+    }
+   ],
+   "steps": "Kartoffeln in der Schale kochen. Quark mit Milch und Kräutern verrühren. Gurke und Möhren dazu schneiden.",
+   "hint": "Möhren fein reiben oder dünsten.",
+   "active": true
+  },
+  "r17": {
+   "id": "r17",
+   "name": "Spaghetti mit Tomaten-Gemüse-Soße",
+   "kind": "veg",
+   "side": "nudeln",
+   "minutes": 30,
+   "months": [],
+   "items": [
+    {
+     "a": "spaghetti",
+     "n": 1000.0
+    },
+    {
+     "a": "tomaten_passiert",
+     "n": 3.0
+    },
+    {
+     "a": "zucchini",
+     "n": 2.0,
+     "opt": true
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "moehren",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "hartkaese",
+     "n": 100.0,
+     "opt": true
+    }
+   ],
+   "steps": "Gemüse fein würfeln und anbraten, Tomaten dazu und 15 Minuten köcheln. Nach Wunsch pürieren. Mit Käse servieren.",
+   "hint": "Nudeln klein schneiden.",
+   "active": true
+  },
+  "r18": {
+   "id": "r18",
+   "name": "Seelachs aus dem Ofen mit Reis und Brokkoli",
+   "kind": "fisch",
+   "side": "reis",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "seelachs",
+     "n": 1000.0
+    },
+    {
+     "a": "tk_brokkoli",
+     "n": 1000.0
+    },
+    {
+     "a": "reis",
+     "n": 600.0
+    },
+    {
+     "a": "zitrone",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "butter",
+     "n": 40.0
+    }
+   ],
+   "steps": "Aufgetauten Fisch mit Butter und Zitrone bei 180 °C 20 Minuten backen. Reis und Brokkoli garen.",
+   "hint": "Fisch sorgfältig auf Gräten prüfen.",
+   "active": true
+  },
+  "r19": {
+   "id": "r19",
+   "name": "Milchreis mit Zimt und Kirschen",
+   "kind": "suess",
+   "side": "reis",
+   "minutes": 45,
+   "months": [],
+   "items": [
+    {
+     "a": "milchreis",
+     "n": 750.0
+    },
+    {
+     "a": "milch",
+     "n": 3000.0
+    },
+    {
+     "a": "sauerkirschen",
+     "n": 1.0
+    }
+   ],
+   "steps": "Milch aufkochen, Milchreis einrühren und bei kleiner Hitze 35 Minuten quellen lassen. Mit Zimt, Zucker und Kirschen servieren.",
+   "hint": "Kirschen auf Kerne prüfen und halbieren.",
+   "active": true
+  },
+  "r20": {
+   "id": "r20",
+   "name": "Wraps mit Bohnen, Mais, Käse und Salat",
+   "kind": "veg",
+   "side": "brot",
+   "minutes": 25,
+   "months": [],
+   "items": [
+    {
+     "a": "wraps",
+     "n": 2.0
+    },
+    {
+     "a": "kidneybohnen",
+     "n": 2.0
+    },
+    {
+     "a": "mais",
+     "n": 1.0
+    },
+    {
+     "a": "reibekaese",
+     "n": 200.0
+    },
+    {
+     "a": "salat",
+     "n": 1.0
+    },
+    {
+     "a": "schmand",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "tomaten",
+     "n": 250.0,
+     "opt": true
+    }
+   ],
+   "steps": "Bohnen und Mais erwärmen und mild würzen. Wraps kurz anwärmen, alles auf den Tisch stellen und selbst füllen.",
+   "hint": "Bohnenmus in Wrapstreifen rollen.",
+   "active": true
+  },
+  "r21": {
+   "id": "r21",
+   "name": "Putenschnitzel mit Kartoffel-Gurken-Salat",
+   "kind": "fleisch",
+   "side": "kartoffeln",
+   "minutes": 55,
+   "months": [],
+   "items": [
+    {
+     "a": "putenschnitzel",
+     "n": 600.0
+    },
+    {
+     "a": "paniermehl",
+     "n": 1.0
+    },
+    {
+     "a": "eier",
+     "n": 2.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "gurke",
+     "n": 1.0
+    }
+   ],
+   "steps": "Kartoffeln kochen und in Scheiben mit Gurke, Brühe, Essig und Öl mischen. Schnitzel panieren und durchbraten.",
+   "hint": "Schnitzel klein schneiden, Kartoffeln vor dem Anmachen abnehmen.",
+   "active": true
+  },
+  "r22": {
+   "id": "r22",
+   "name": "Nudelauflauf mit Erbsen und Käse",
+   "kind": "veg",
+   "side": "nudeln",
+   "minutes": 50,
+   "months": [],
+   "items": [
+    {
+     "a": "nudeln",
+     "n": 750.0
+    },
+    {
+     "a": "tk_erbsen",
+     "n": 500.0
+    },
+    {
+     "a": "sahne",
+     "n": 400.0
+    },
+    {
+     "a": "eier",
+     "n": 3.0
+    },
+    {
+     "a": "reibekaese",
+     "n": 200.0
+    }
+   ],
+   "steps": "Nudeln knapp garen, mit Erbsen in eine Form geben. Sahne und Eier verrühren und darübergießen, mit Käse 30 Minuten bei 180 °C backen.",
+   "hint": "Erbsen leicht zerdrücken.",
+   "active": true
+  },
+  "r23": {
+   "id": "r23",
+   "name": "Kürbis-Kartoffel-Suppe mit Brot",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 40,
+   "months": [
+    9,
+    10,
+    11,
+    12,
+    1,
+    2
+   ],
+   "items": [
+    {
+     "a": "kuerbis",
+     "n": 2.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 1000.0
+    },
+    {
+     "a": "sahne",
+     "n": 200.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "moehren",
+     "n": 300.0,
+     "opt": true
+    },
+    {
+     "a": "vollkornbrot",
+     "n": 1.0
+    }
+   ],
+   "steps": "Alles würfeln, in 1,5 l Brühe 20 Minuten weich kochen, pürieren und Sahne einrühren.",
+   "hint": "Brot in Streifen zum Tunken.",
+   "active": true
+  },
+  "r24": {
+   "id": "r24",
+   "name": "Hähnchen-Geschnetzeltes mit Champignons und Reis",
+   "kind": "fleisch",
+   "side": "reis",
+   "minutes": 35,
+   "months": [],
+   "items": [
+    {
+     "a": "haehnchenbrust",
+     "n": 500.0
+    },
+    {
+     "a": "champignons",
+     "n": 500.0
+    },
+    {
+     "a": "sahne",
+     "n": 400.0
+    },
+    {
+     "a": "reis",
+     "n": 600.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    }
+   ],
+   "steps": "Fleisch in Streifen anbraten und herausnehmen. Zwiebeln und Pilze braten, Sahne dazu, Fleisch darin fertig garen. Mit Reis servieren.",
+   "hint": "Fleisch und Pilze klein schneiden.",
+   "active": true
+  },
+  "r25": {
+   "id": "r25",
+   "name": "Eier in milder Senfsoße mit Kartoffeln und Spinat",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "eier",
+     "n": 10.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "tk_rahmspinat",
+     "n": 1000.0
+    },
+    {
+     "a": "milch",
+     "n": 500.0
+    },
+    {
+     "a": "butter",
+     "n": 50.0
+    }
+   ],
+   "steps": "Eier hart kochen. Aus Butter, 50 g Mehl, Milch und Brühe eine Soße kochen und mit mildem Senf abschmecken. Mit Kartoffeln und Spinat servieren.",
+   "hint": "Eier ganz durchgaren und zerdrücken.",
+   "active": true
+  },
+  "r26": {
+   "id": "r26",
+   "name": "Fischstäbchen mit Erbsen und Kartoffelpüree",
+   "kind": "fisch",
+   "side": "kartoffeln",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "fischstaebchen",
+     "n": 2.0
+    },
+    {
+     "a": "tk_erbsen",
+     "n": 750.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "milch",
+     "n": 400.0
+    },
+    {
+     "a": "butter",
+     "n": 50.0
+    }
+   ],
+   "steps": "Kartoffeln weich kochen und mit Milch und Butter stampfen. Fischstäbchen im Ofen backen, Erbsen garen.",
+   "hint": "Erbsen unter das Püree drücken.",
+   "active": true
+  },
+  "r27": {
+   "id": "r27",
+   "name": "Burger mit Gemüse-Bratlingen und Ofenkartoffeln",
+   "kind": "veg",
+   "side": "brot",
+   "minutes": 45,
+   "months": [],
+   "items": [
+    {
+     "a": "tk_bratlinge",
+     "n": 2.0
+    },
+    {
+     "a": "burgerbroetchen",
+     "n": 2.0
+    },
+    {
+     "a": "salat",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "tomaten",
+     "n": 500.0,
+     "opt": true
+    },
+    {
+     "a": "kaesescheiben",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "kartoffeln",
+     "n": 1200.0
+    }
+   ],
+   "steps": "Kartoffelspalten bei 200 °C 35 Minuten backen, Bratlinge braten. Brötchen rösten und selbst belegen.",
+   "hint": "Bratling und weiche Kartoffeln einzeln anbieten.",
+   "active": true
+  },
+  "r28": {
+   "id": "r28",
+   "name": "Kaiserschmarrn mit Apfelmus",
+   "kind": "suess",
+   "side": "mehl",
+   "minutes": 35,
+   "months": [],
+   "items": [
+    {
+     "a": "eier",
+     "n": 10.0
+    },
+    {
+     "a": "milch",
+     "n": 750.0
+    },
+    {
+     "a": "apfelmus",
+     "n": 2.0
+    },
+    {
+     "a": "rosinen",
+     "n": 50.0,
+     "opt": true
+    },
+    {
+     "a": "butter",
+     "n": 60.0
+    }
+   ],
+   "steps": "Eier trennen, Eiweiß steif schlagen. Eigelb, Milch und 400 g Mehl verrühren, Eischnee unterheben. In Butter backen und zerreißen.",
+   "hint": "Gut durchbacken, Rosinen weglassen oder einweichen.",
+   "active": true
+  },
+  "r29": {
+   "id": "r29",
+   "name": "Gemüsesuppe mit weißen Bohnen und Nudeln",
+   "kind": "veg",
+   "side": "nudeln",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "suppengruen",
+     "n": 1.0
+    },
+    {
+     "a": "weisse_bohnen",
+     "n": 2.0
+    },
+    {
+     "a": "tomaten_gehackt",
+     "n": 2.0
+    },
+    {
+     "a": "nudeln",
+     "n": 400.0
+    },
+    {
+     "a": "zucchini",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "hartkaese",
+     "n": 100.0,
+     "opt": true
+    }
+   ],
+   "steps": "Gemüse würfeln und anbraten, Tomaten und 2 l Brühe dazu und 15 Minuten kochen. Nudeln und Bohnen 10 Minuten mitgaren.",
+   "hint": "Mit wenig Brühe als Eintopf anbieten.",
+   "active": true
+  },
+  "r30": {
+   "id": "r30",
+   "name": "Gnocchi-Pfanne mit Spinat und Hirtenkäse",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 25,
+   "months": [],
+   "items": [
+    {
+     "a": "gnocchi",
+     "n": 1500.0
+    },
+    {
+     "a": "tk_blattspinat",
+     "n": 750.0
+    },
+    {
+     "a": "tomaten",
+     "n": 500.0,
+     "opt": true
+    },
+    {
+     "a": "feta",
+     "n": 200.0
+    },
+    {
+     "a": "sahne",
+     "n": 200.0
+    }
+   ],
+   "steps": "Gnocchi goldbraun braten. Aufgetauten Spinat, Tomaten und Sahne dazu, 5 Minuten garen, Käse darüberbröseln.",
+   "hint": "Gnocchi vierteln.",
+   "active": true
+  },
+  "r31": {
+   "id": "r31",
+   "name": "Couscous mit Ofengemüse und Joghurtdip",
+   "kind": "veg",
+   "side": "couscous",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "couscous",
+     "n": 500.0
+    },
+    {
+     "a": "zucchini",
+     "n": 2.0,
+     "opt": true
+    },
+    {
+     "a": "paprika",
+     "n": 3.0,
+     "opt": true
+    },
+    {
+     "a": "kichererbsen",
+     "n": 2.0
+    },
+    {
+     "a": "moehren",
+     "n": 400.0,
+     "opt": true
+    },
+    {
+     "a": "joghurt",
+     "n": 500.0
+    },
+    {
+     "a": "feta",
+     "n": 200.0,
+     "opt": true
+    }
+   ],
+   "steps": "Gemüse und Kichererbsen mit Öl 30 Minuten bei 200 °C backen. Couscous mit Brühe quellen lassen. Joghurt mit Kräutern verrühren.",
+   "hint": "Couscous mit Joghurt mischen, Kichererbsen zerdrücken.",
+   "active": true
+  },
+  "r32": {
+   "id": "r32",
+   "name": "Rote-Linsen-Suppe mit Möhren und Brot",
+   "kind": "veg",
+   "side": "brot",
+   "minutes": 35,
+   "months": [],
+   "items": [
+    {
+     "a": "rote_linsen",
+     "n": 500.0
+    },
+    {
+     "a": "moehren",
+     "n": 700.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "kokosmilch",
+     "n": 1.0
+    },
+    {
+     "a": "zitrone",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "vollkornbrot",
+     "n": 1.0
+    }
+   ],
+   "steps": "Zwiebeln und Möhren anbraten, Linsen und 1,8 l Brühe dazu, 20 Minuten kochen. Kokosmilch zugeben und pürieren.",
+   "hint": "Dicker lassen, dann klappt es mit dem Löffel.",
+   "active": true
+  },
+  "r33": {
+   "id": "r33",
+   "name": "Blumenkohl mit Kartoffeln und Käsesoße",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "blumenkohl",
+     "n": 2.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "milch",
+     "n": 750.0
+    },
+    {
+     "a": "butter",
+     "n": 60.0
+    },
+    {
+     "a": "reibekaese",
+     "n": 200.0
+    }
+   ],
+   "steps": "Blumenkohl und Kartoffeln garen. Aus Butter, 60 g Mehl und Milch eine Soße kochen und den Käse darin schmelzen.",
+   "hint": "Weiche Röschen als Fingerfood.",
+   "active": true
+  },
+  "r34": {
+   "id": "r34",
+   "name": "Gebratener Gemüsereis mit Ei",
+   "kind": "veg",
+   "side": "reis",
+   "minutes": 30,
+   "months": [],
+   "items": [
+    {
+     "a": "reis",
+     "n": 750.0
+    },
+    {
+     "a": "eier",
+     "n": 8.0
+    },
+    {
+     "a": "tk_mischgemuese",
+     "n": 1000.0
+    },
+    {
+     "a": "lauch",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "zwiebeln",
+     "n": 100.0,
+     "opt": true
+    }
+   ],
+   "steps": "Reis kochen und abkühlen lassen. Eier als Rührei fest braten und herausnehmen. Lauch, Gemüse und Reis braten, Ei unterheben.",
+   "hint": "Ei ganz durchgaren, Sojasoße erst am Tisch.",
+   "active": true
+  },
+  "r35": {
+   "id": "r35",
+   "name": "Weißkohl-Nudel-Pfanne",
+   "kind": "veg",
+   "side": "nudeln",
+   "minutes": 40,
+   "months": [
+    9,
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "items": [
+    {
+     "a": "nudeln",
+     "n": 750.0
+    },
+    {
+     "a": "weisskohl",
+     "n": 1.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 300.0,
+     "opt": true
+    },
+    {
+     "a": "moehren",
+     "n": 300.0,
+     "opt": true
+    },
+    {
+     "a": "schmand",
+     "n": 200.0
+    }
+   ],
+   "steps": "Kohl in feine Streifen schneiden und mit Zwiebeln und Möhren 20 Minuten weich schmoren. Nudeln und Schmand unterheben.",
+   "hint": "Kohl sehr weich garen, kleine Portion.",
+   "active": true
+  },
+  "r36": {
+   "id": "r36",
+   "name": "Spaghetti Bolognese",
+   "kind": "fleisch",
+   "side": "nudeln",
+   "minutes": 45,
+   "months": [],
+   "items": [
+    {
+     "a": "hackfleisch",
+     "n": 500.0
+    },
+    {
+     "a": "spaghetti",
+     "n": 1000.0
+    },
+    {
+     "a": "tomaten_passiert",
+     "n": 3.0
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "moehren",
+     "n": 400.0,
+     "opt": true
+    },
+    {
+     "a": "hartkaese",
+     "n": 100.0,
+     "opt": true
+    }
+   ],
+   "steps": "Hackfleisch krümelig braten. Zwiebeln und Möhren fein gewürfelt mitbraten, Tomaten dazu und 25 Minuten köcheln.",
+   "hint": "Nudeln klein schneiden.",
+   "active": true
+  },
+  "r37": {
+   "id": "r37",
+   "name": "Kartoffel-Lauch-Auflauf mit Käse",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 70,
+   "months": [],
+   "items": [
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "lauch",
+     "n": 3.0
+    },
+    {
+     "a": "sahne",
+     "n": 400.0
+    },
+    {
+     "a": "reibekaese",
+     "n": 200.0
+    },
+    {
+     "a": "eier",
+     "n": 2.0
+    }
+   ],
+   "steps": "Kartoffeln in dünne Scheiben hobeln, mit Lauch schichten. Sahne und Eier darübergießen, mit Käse 50 Minuten bei 180 °C backen.",
+   "hint": "Auf weiche Kartoffeln achten.",
+   "active": true
+  },
+  "r38": {
+   "id": "r38",
+   "name": "Grießbrei mit Obst, vorher Gemüsesticks",
+   "kind": "suess",
+   "side": "mehl",
+   "minutes": 25,
+   "months": [],
+   "items": [
+    {
+     "a": "griess",
+     "n": 350.0
+    },
+    {
+     "a": "milch",
+     "n": 2500.0
+    },
+    {
+     "a": "obst",
+     "n": 1000.0
+    },
+    {
+     "a": "gurke",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "paprika",
+     "n": 1.0,
+     "opt": true
+    }
+   ],
+   "steps": "Milch aufkochen, Grieß einrühren und unter Rühren 5 Minuten quellen lassen. Mit klein geschnittenem Obst servieren.",
+   "hint": "Harte Rohkost für die Kleinen dünsten.",
+   "active": true
+  },
+  "r39": {
+   "id": "r39",
+   "name": "Thunfisch-Nudeln mit Tomaten und Mais",
+   "kind": "fisch",
+   "side": "nudeln",
+   "minutes": 25,
+   "months": [],
+   "items": [
+    {
+     "a": "nudeln",
+     "n": 1000.0
+    },
+    {
+     "a": "thunfisch",
+     "n": 3.0
+    },
+    {
+     "a": "tomaten_passiert",
+     "n": 2.0
+    },
+    {
+     "a": "mais",
+     "n": 1.0,
+     "opt": true
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "schmand",
+     "n": 200.0
+    }
+   ],
+   "steps": "Zwiebeln anbraten, Tomaten dazu und 10 Minuten köcheln. Thunfisch, Mais und Schmand unterrühren und mit Nudeln mischen.",
+   "hint": "Soße gut mit den Nudeln mischen.",
+   "active": true
+  },
+  "r40": {
+   "id": "r40",
+   "name": "Fisch-Gemüse-Topf mit Kartoffeln",
+   "kind": "fisch",
+   "side": "kartoffeln",
+   "minutes": 40,
+   "months": [],
+   "items": [
+    {
+     "a": "seelachs",
+     "n": 750.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 1500.0
+    },
+    {
+     "a": "suppengruen",
+     "n": 1.0
+    },
+    {
+     "a": "sahne",
+     "n": 200.0
+    },
+    {
+     "a": "tk_kraeuter",
+     "n": 1.0
+    }
+   ],
+   "steps": "Kartoffeln und Suppengrün in 1,5 l Brühe 20 Minuten garen. Fisch in Stücken 8 Minuten darin ziehen lassen, Sahne und Kräuter dazu.",
+   "hint": "Fisch sorgfältig auf Gräten prüfen.",
+   "active": true
+  },
+  "r41": {
+   "id": "r41",
+   "name": "Shakshuka mild mit Brot",
+   "kind": "veg",
+   "side": "brot",
+   "minutes": 30,
+   "months": [],
+   "items": [
+    {
+     "a": "eier",
+     "n": 10.0
+    },
+    {
+     "a": "tomaten_gehackt",
+     "n": 3.0
+    },
+    {
+     "a": "paprika",
+     "n": 3.0,
+     "opt": true
+    },
+    {
+     "a": "zwiebeln",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "feta",
+     "n": 200.0,
+     "opt": true
+    },
+    {
+     "a": "vollkornbrot",
+     "n": 1.0
+    }
+   ],
+   "steps": "Zwiebeln und Paprika weich braten, Tomaten 10 Minuten einkochen. Mulden formen, Eier hineinschlagen und zugedeckt ganz stocken lassen.",
+   "hint": "Eigelb muss fest sein.",
+   "active": true
+  },
+  "r42": {
+   "id": "r42",
+   "name": "Spargel mit Kartoffeln und Rührei",
+   "kind": "veg",
+   "side": "kartoffeln",
+   "minutes": 50,
+   "months": [
+    4,
+    5,
+    6
+   ],
+   "items": [
+    {
+     "a": "spargel",
+     "n": 1500.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "eier",
+     "n": 10.0
+    },
+    {
+     "a": "butter",
+     "n": 100.0
+    }
+   ],
+   "steps": "Spargel schälen und 15 Minuten kochen, Kartoffeln garen. Eier fest stocken lassen, zerlassene Butter dazu.",
+   "hint": "Spargel weich kochen und in kurze Stücke schneiden.",
+   "active": true
+  },
+  "r43": {
+   "id": "r43",
+   "name": "Hackbällchen mit Möhrengemüse und Püree",
+   "kind": "fleisch",
+   "side": "kartoffeln",
+   "minutes": 55,
+   "months": [],
+   "items": [
+    {
+     "a": "hackfleisch",
+     "n": 500.0
+    },
+    {
+     "a": "eier",
+     "n": 1.0
+    },
+    {
+     "a": "paniermehl",
+     "n": 1.0
+    },
+    {
+     "a": "moehren",
+     "n": 1000.0
+    },
+    {
+     "a": "kartoffeln",
+     "n": 2000.0
+    },
+    {
+     "a": "milch",
+     "n": 400.0
+    },
+    {
+     "a": "butter",
+     "n": 50.0
+    }
+   ],
+   "steps": "Hackfleisch mit Ei und Paniermehl zu Bällchen formen und durchbraten. Möhren in etwas Brühe dünsten. Kartoffeln mit Milch und Butter stampfen.",
+   "hint": "Bällchen zerteilen.",
+   "active": true
+  }
+ },
+ "base": {
+  "main": [
+   {
+    "a": "milch",
+    "n": 8000.0
+   },
+   {
+    "a": "joghurt",
+    "n": 3000.0
+   },
+   {
+    "a": "quark",
+    "n": 1000.0
+   },
+   {
+    "a": "butter",
+    "n": 750.0
+   },
+   {
+    "a": "gouda",
+    "n": 800.0
+   },
+   {
+    "a": "aufschnitt",
+    "n": 2.0
+   },
+   {
+    "a": "aufstrich",
+    "n": 2.0
+   },
+   {
+    "a": "eier",
+    "n": 10.0
+   },
+   {
+    "a": "vollkornbrot",
+    "n": 3.0
+   },
+   {
+    "a": "toast",
+    "n": 2.0
+   },
+   {
+    "a": "haferflocken",
+    "n": 1000.0
+   },
+   {
+    "a": "muesli",
+    "n": 1.0
+   },
+   {
+    "a": "marmelade",
+    "n": 1.0
+   },
+   {
+    "a": "bananen",
+    "n": 2000.0
+   },
+   {
+    "a": "aepfel",
+    "n": 3000.0
+   },
+   {
+    "a": "clementinen",
+    "n": 2000.0
+   },
+   {
+    "a": "moehren",
+    "n": 2000.0
+   },
+   {
+    "a": "gurke",
+    "n": 2.0
+   },
+   {
+    "a": "paprika",
+    "n": 3.0
+   },
+   {
+    "a": "tomaten",
+    "n": 500.0
+   },
+   {
+    "a": "knaecke",
+    "n": 2.0
+   },
+   {
+    "a": "nussmus",
+    "n": 1.0
+   },
+   {
+    "a": "kaffee",
+    "n": 1.0
+   },
+   {
+    "a": "tee",
+    "n": 1.0
+   },
+   {
+    "a": "saft",
+    "n": 2000.0
+   },
+   {
+    "a": "vorrat",
+    "n": 1.0
+   },
+   {
+    "a": "gemuese_angebot",
+    "n": 1.0
+   }
+  ],
+  "mid": [
+   {
+    "a": "vollkornbrot",
+    "n": 2.0
+   },
+   {
+    "a": "milch",
+    "n": 4000.0
+   },
+   {
+    "a": "bananen",
+    "n": 1000.0
+   },
+   {
+    "a": "obst",
+    "n": 2000.0
+   }
+  ]
+ },
+ "dislikes": [],
+ "members": [
+  {
+   "id": "p1",
+   "name": "Person 1",
+   "kind": "erwachsen"
+  },
+  {
+   "id": "p2",
+   "name": "Person 2",
+   "kind": "erwachsen"
+  },
+  {
+   "id": "p3",
+   "name": "Person 3",
+   "kind": "erwachsen"
+  },
+  {
+   "id": "p4",
+   "name": "Person 4",
+   "kind": "kleinkind"
+  },
+  {
+   "id": "p5",
+   "name": "Person 5",
+   "kind": "kleinkind"
+  },
+  {
+   "id": "p6",
+   "name": "Person 6",
+   "kind": "kleinkind"
+  }
+ ],
+ "standard": {
+  "noon": [
+   [],
+   [],
+   [],
+   [],
+   [],
+   [],
+   []
+  ],
+  "evening": [
+   [],
+   [],
+   [],
+   [],
+   [],
+   [],
+   []
+  ],
+  "noon_guests": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "evening_guests": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "presence": {},
+ "plans": {
+  "2026-12-28": {
+   "days": [
+    "r35",
+    "r32",
+    "r15",
+    "r09",
+    "r28",
+    "r16",
+    "r39"
+   ],
+   "skipped": [],
+   "extras": [],
+   "checked": [
+    "main:milch",
+    "main:vorrat"
+   ]
+  }
+ },
+ "auto_state": {}
+}
