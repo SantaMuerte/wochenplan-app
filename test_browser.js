@@ -131,9 +131,25 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
     await page.click("[data-tab=woche]"); const day = page.locator(".day").nth(2);
     assert.match(await day.innerText(), /Abends: /); assert.doesNotMatch(await page.locator("main .card").first().innerText(), /Mittags|Reste/); await page.evaluate(() => scrollTo(0, 0)); await shot("woche-mittags");
     await day.click(); const text = await page.locator("dialog").innerText();
-    assert.match(text, /am Mittag/); assert.match(text, /Abends: [\s\S]*Zutaten für/); assert.doesNotMatch(text, /Reste|NaN|undefined/);
+    assert.match(text, /am Mittag/); assert.match(text, /Abends: [\s\S]*Zutaten für/); assert.doesNotMatch(text, /Reste|NaN|undefined|Kleinst/);
     await page.locator("dialog h2").nth(1).scrollIntoViewIfNeeded(); await shot("brotzeit"); await page.click("[data-do=close]");
     await page.click("[data-do=who]"); assert.equal(await page.getAttribute("[data-m=noon]", "aria-pressed"), "true"); await page.click("[data-do=close]");
+
+    // Sicherung: anlegen, herunterladen, zurückholen vom Server und aus einer Datei
+    const budget = async () => (await (await fetch(`${URL_}/api/state`)).json()).settings.budget, start = await budget();
+    await page.click("[data-tab=mehr]"); await page.click("[data-do=backups]"); await page.click("[data-do=backup-now]");
+    await page.locator(".backup", { hasText: "Selbst gesichert" }).waitFor(); await shot("sicherung");
+    assert.ok(await page.locator("dialog").evaluate((d) => d.scrollWidth <= d.clientWidth));
+    const [file] = await Promise.all([page.waitForEvent("download"), page.locator(".backup", { hasText: "Selbst gesichert" }).locator("a").click()]);
+    const saved = path.join(dir, "geladen.json"); await file.saveAs(saved); assert.equal(JSON.parse(fs.readFileSync(saved, "utf8")).settings.budget, start);
+    const change = async (n) => { const { settings } = await (await fetch(`${URL_}/api/state`)).json(); await post("settings", { ...settings, budget: n, mail: { ...settings.mail, to: "" } }); assert.equal(await budget(), n); };
+    await change(77); await page.locator(".backup", { hasText: "Selbst gesichert" }).locator("[data-do=backup-ask]").click(); await shot("zurueckholen");
+    await page.click("[data-do=backup-restore]"); await page.waitForFunction(() => !document.querySelector("dialog").open); assert.equal(await budget(), start);
+    await change(78); await page.click("[data-do=backups]"); await page.setInputFiles("[data-backup]", saved); await page.click("[data-do=backup-restore]");
+    await page.waitForFunction(() => !document.querySelector("dialog").open); assert.equal(await budget(), start);
+    fs.writeFileSync(saved, "{}"); await page.click("[data-do=backups]"); await page.setInputFiles("[data-backup]", saved); await page.click("[data-do=backup-restore]");
+    await page.waitForFunction(() => /keine Sicherung/.test(document.querySelector("#toast").innerText)); assert.equal(await budget(), start); await page.click("[data-do=close]");
+    await page.click("[data-tab=woche]"); await page.waitForSelector(".day");
 
     // Schmale Handys: Nährwerttabelle und Seiten passen in die Breite
     for (const width of [320, 360, 390]) {

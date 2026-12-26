@@ -37,7 +37,7 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 
 - **Woche:** Tippe auf einen Tag, um das Gericht zu tauschen oder „Schmeckt uns nicht“ zu wählen.
 - **Wer ist da?** Stelle für jeden Tag ein, wer mittags und abends mitisst. Mengen und Preise rechnen sich um. Eure übliche Woche speicherst du als Standardwoche.
-- **Mehr, Warme Hauptmahlzeit:** Stelle ein, ob es mittags oder abends warm gibt. Bei „Mittags“ plant die App das Gericht ohne Reste und für jeden Abend eine andere Brotzeit, samt Brot, Belag und Rohkost auf der Einkaufsliste. Bei „Abends“ gibt es mittags die Reste vom Vorabend.
+- **Mehr, Warme Hauptmahlzeit:** Stelle ein, ob es mittags oder abends warm gibt. Bei „Mittags“ plant die App das Gericht ohne Reste und für jeden Abend eine Brotzeit aus Brot, Käse, Gemüse, Obst und etwas zum Knabbern, ein- bis zweimal pro Woche auch mit Wurst. Die Sorten wechseln, und alles steht auf der Einkaufsliste. Das Obst kommt aus dem Grundeinkauf. Bei „Abends“ gibt es mittags die Reste vom Vorabend.
 - **Mehr, Was nicht schmeckt:** Zutaten antippen, die ihr nicht mögt. Kommende Pläne ändern sich sofort, außer du hast schon Artikel abgehakt.
 - **Mehr, Artikel, Preise und Vorrat:** Preise anpassen und markieren, was ihr zum Beispiel aus dem Großmarkt schon zu Hause habt.
 - **Mehr, Preise der Märkte:** Das Budget rechnet mit dem Mittelwert von Aldi Süd, Lidl, Penny, Rewe und Edeka. Die App prüft die Preise jede Woche selbst, mit „Preise jetzt prüfen“ auch sofort. Du wählst, welche Märkte mitzählen, und trägst Preise aus dem Laden ein. Ein eigener Eintrag gilt 90 Tage lang vor dem Preis aus dem Netz.
@@ -45,6 +45,15 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 - **Mehr, Feste Posten:** Diese Beträge, zum Beispiel für Drogerie oder Windeln, zählen jede Woche ins Budget. Trage hier eure echten Beträge ein.
 - **Rezept eines Tages:** Die Mengen gelten für die Personen, die an dem Tag mitessen. Darunter stehen die Nährwerte pro Portion.
 - **Grundzutaten:** Mehl, Öl und Ähnliches stehen mit der Menge auf der Liste, die ihr diese Woche braucht. Nur dieser Anteil zählt beim Preis.
+
+## Daten sichern und zurückholen
+
+Die App sichert jeden Tag alle Daten auf dem Server und vor jedem größeren Update noch einmal. Unter „Mehr“, „Sicherung“ kannst du:
+
+- mit „Jetzt sichern“ sofort eine Sicherung anlegen,
+- mit „Zurückholen“ einen früheren Stand wiederherstellen. Der jetzige Stand wird vorher gesichert,
+- mit „Herunterladen“ eine Sicherung auf deinem PC ablegen. Mach das ab und zu, denn sonst liegt alles auf demselben Server. Die Datei enthält auch eure Mailadressen, aber nie das Mailpasswort,
+- mit „Datei vom Gerät zurückholen“ eine heruntergeladene Sicherung einspielen, zum Beispiel nach einer Neuinstallation. Das Mailpasswort trägst du danach neu ein.
 
 ## Gut zu wissen
 

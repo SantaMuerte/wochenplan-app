@@ -13,7 +13,7 @@ class T(unittest.TestCase):
     def test_plans_keep_rules(self):
         random.seed(1); w = dt.date(2026, 12, 28)
         for k in range(20):
-            s = (w + dt.timedelta(weeks=k)).isoformat(); used = planner.recent_use(self.d, s)
+            s = (w + dt.timedelta(weeks=k)).isoformat(); used = {k for k, back in planner.recent_use(self.d, s).items() if back <= planner.REPEAT_WEEKS}
             days = self.app.create(s)["days"]
             self.assertEqual(len(set(days)), 7); self.assertFalse(set(days) & set(used))
             v = self.app.view(s); self.assertLessEqual(v["shopping"]["total"], 200)
@@ -273,22 +273,47 @@ class T(unittest.TestCase):
         self.assertEqual((v["lunches"][2], v["factors"]["supper"][2]), ("Niemand da", 0)); self.assertNotEqual(v["lunches"][1], "Niemand da")
         self.app.create(wk, True); self.assertEqual(self.d["plans"][wk]["days"][1], "")
 
-    def test_suppers_fit_everyone(self):
-        self.d["settings"]["warm"] = "noon"; weeks = [(dt.date(2027, 1, 4) + dt.timedelta(weeks=k)).isoformat() for k in range(15)]
-        self.assertEqual({s["name"] for w in weeks for s in planner.pick_suppers(self.d, w)}, {s["name"] for s in planner.SUPPERS})
-        for s in planner.SUPPERS:
-            n = planner.nutrition(self.d, {**s, "kind": "suess"}); self.assertEqual(n["missing"], []); self.assertTrue(300 < n["adult"][0] < 700, s["name"])
-        before = planner.pick_suppers(self.d, weeks[0]); gone = before[0]["items"][-1]["a"]; self.d["dislikes"] = [gone]; after = planner.pick_suppers(self.d, weeks[0])
-        for old, new in zip(before, after):
-            self.assertNotIn(gone, [i["a"] for i in new["items"]])
-            if gone not in [i["a"] for i in old["items"]]: self.assertEqual(old, new)  # was passt, bleibt stehen
-        self.d["dislikes"] = []; self.d["avoid"] = ["laktose", "milcheiweiss"]
+    def test_supper_has_all_parts(self):
+        self.d["settings"]["warm"] = "noon"; a, base = self.d["articles"], {}; weeks = [(dt.date(2027, 1, 4) + dt.timedelta(weeks=k)).isoformat() for k in range(12)]
+        parts = {i["a"]: p for p, options in planner.SUPPER_PARTS.items() for o in options for i in o["items"]}
         for w in weeks:
-            got = planner.pick_suppers(self.d, w); self.assertEqual(len({s["name"] for s in got}), 7)
+            got = planner.pick_suppers(self.d, w); meat = sum(bool({i["a"] for i in s["items"]} & {"salami", "aufschnitt"}) for s in got); self.assertIn(meat, (1, 2))
+            for x, y in zip(got, got[1:]): self.assertNotEqual(x["name"], y["name"])
             for s in got:
-                for i in s["items"]: self.assertNotIn(self.d["articles"][i["a"]]["milk"], ("kuh", "laktosefrei"), s["name"])
-        self.d["dislikes"] = ["vollkornbrot", "toast", "wraps"]; self.app.create(weeks[0]); v = self.app.view(weeks[0])
-        self.assertEqual(v["lunches"], ["Brotzeit"] * 7); mailer.plan_mail(self.d, weeks[0])
+                n = planner.nutrition(self.d, {**s, "kind": "suess"}, set()); self.assertEqual(n["missing"], []); self.assertTrue(300 < n["adult"][0] < 700, s["name"])
+                ids = {i["a"] for i in s["items"]}; self.assertEqual({parts[i] for i in ids} - {"belag_ohne"}, {"brot", "belag", "gemuese", "obst", "knabbern"} - ({"belag"} if not ids & {"gouda", "feta", "kaesescheiben"} else set()))
+                self.assertTrue(ids & {"gouda", "feta", "kaesescheiben"}); self.assertNotIn("pflanzlich", s["name"])
+        self.assertNotIn("Clementinen", " ".join(s["name"] for s in planner.pick_suppers(self.d, "2027-06-07")))
+        before = planner.pick_suppers(self.d, weeks[0]); self.d["dislikes"] = ["gurke"]; after = planner.pick_suppers(self.d, weeks[0])
+        for old, new in zip(before, after):
+            self.assertNotIn("gurke", [i["a"] for i in new["items"]])
+            if "Gurke" not in old["name"]: self.assertEqual(old, new)  # was passt, bleibt stehen
+        self.d["dislikes"] = ["gouda", "feta", "kaesescheiben"]; self.assertTrue(all(" mit " in s["name"] for s in planner.pick_suppers(self.d, weeks[0])))
+        self.d["dislikes"] = list(parts); self.app.create(weeks[0]); self.assertEqual(self.app.view(weeks[0])["lunches"], ["Brotzeit"] * 7); mailer.plan_mail(self.d, weeks[0])
+
+    def test_supper_with_intolerances(self):
+        self.d["avoid"] = ["laktose", "milcheiweiss"]; a = self.d["articles"]
+        for k in range(8):
+            for s in planner.pick_suppers(self.d, (dt.date(2027, 1, 4) + dt.timedelta(weeks=k)).isoformat()):
+                ids = {i["a"] for i in s["items"]}; self.assertNotIn("kuh", {a[i]["milk"] for i in ids}); self.assertTrue(ids & planner.PLANT_CHEESE); self.assertIn("(auch pflanzlich)", s["name"]); self.assertNotRegex(s["name"], r"(Aufschnitt|Salami|Hummus|Eiern) \(auch")
+        self.d["dislikes"] = ["vegane_scheiben", "veganer_feta"]  # ohne Ersatz kein Käse, sondern ein anderer Belag
+        for s in planner.pick_suppers(self.d, "2027-01-04"): self.assertFalse({a[i["a"]]["milk"] for i in s["items"]} & {"kuh", "laktosefrei"}, s["name"])
+
+    def test_supper_fruit_comes_from_the_base(self):
+        self.d["settings"]["warm"] = "noon"; wk = "2027-01-04"; f = planner.portions(self.d, wk); apples = lambda: planner.needed(self.d, [""] * 7, planner.portions(self.d, wk))[0].get("aepfel", 0)
+        self.assertEqual(apples(), 3000); self.d["base"]["main"] = [i for i in self.d["base"]["main"] if i["a"] != "aepfel"]; self.assertGreater(apples(), 0)
+
+    def test_update_keeps_suppers_already_bought(self):
+        class Monday(dt.date):
+            @classmethod
+            def today(cls): return cls(2027, 1, 4)
+        self.d["settings"]["warm"] = "noon"; weeks = ["2027-01-04", "2027-01-11"]
+        for w in weeks: self.app.create(w)
+        self.d["plans"][weeks[0]]["got"] = {"main:milch": 8000}; self.d["version"] = 5; self.app.store.save()
+        with unittest.mock.patch.object(app, "dt", types.SimpleNamespace(**{**vars(dt), "date": Monday})): neu = app.App(app.Store(self.dir))
+        self.assertEqual(neu.view(weeks[0])["lunches"], [s["name"] for s in app.seed.old_suppers(weeks[0])]); self.assertIn(", dazu ", neu.view(weeks[1])["lunches"][0])
+        neu.data["dislikes"] = ["vollkornbrot"]; self.assertFalse(any(i["a"] == "vollkornbrot" for s in neu.view(weeks[0])["suppers"] for i in s["items"]))
+        neu.create(weeks[0], True); self.assertNotIn("suppers", neu.data["plans"][weeks[0]])
 
     def test_noon_plans_keep_rules(self):
         random.seed(1); self.d["settings"]["warm"] = "noon"
@@ -299,6 +324,73 @@ class T(unittest.TestCase):
     def test_update_keeps_warm_evening(self):
         wk = "2027-01-04"; self.app.create(wk); before = self.app.view(wk); del self.d["settings"]["warm"]; self.d["version"] = 4; self.app.store.save()
         neu = app.App(app.Store(self.dir)); self.assertEqual((neu.data["settings"]["warm"], neu.data["version"]), ("evening", app.DATA_VERSION)); self.assertEqual(neu.view(wk), before)
+
+    # ---------- Abwechslung ----------
+
+    def test_variety_over_months(self):
+        random.seed(4); tuna = {r["id"] for r in self.d["recipes"].values() if planner.has(r, {"thunfisch"})}; seen, last = set(), None
+        for k in range(16):
+            wk = (dt.date(2027, 1, 4) + dt.timedelta(weeks=k)).isoformat(); days = self.app.create(wk)["days"]; seen |= set(days)
+            if tuna & set(days):
+                self.assertTrue(last is None or k - last >= planner.RARE_WEEKS, (last, k)); last = k
+        self.assertGreater(len(seen), 45)
+
+    def test_new_recipes_arrive_with_the_update(self):
+        new = app.seed.V6_RECIPES; self.assertEqual(new[-1], max(app.seed.recipes())); self.assertEqual(set(app.seed.recipes()) - set(app.seed.V1_RECIPES), set(new))
+        for rid in new: del self.d["recipes"][rid]
+        for aid in app.seed.V6_ARTICLES: del self.d["articles"][aid]
+        del self.d["recipes"]["r05"]; self.d["recipes"]["r01"]["name"] = "Omas Nudeln"; self.d["version"] = 5; self.app.create("2027-01-04"); self.app.store.save()
+        neu = app.App(app.Store(self.dir)); d = neu.data; self.assertTrue(set(new) <= set(d["recipes"])); self.assertTrue(set(app.seed.V6_ARTICLES) <= set(d["articles"])); self.assertNotIn("r05", d["recipes"]); self.assertEqual(d["recipes"]["r01"]["name"], "Omas Nudeln")
+        self.assertEqual([n.split("_")[-1] for n in neu.store.backup_names()], ["update.json"])
+        neu.act("warm", {"warm": "noon"}); self.assertEqual(len(set(neu.view("2027-01-04")["lunches"])), 7)
+
+    # ---------- Sicherung ----------
+
+    def test_backup_and_restore(self):
+        wk = "2027-01-04"; self.app.create(wk); self.app.act("plan/check", {"week": wk, "key": "main:milch", "on": True, "amount": 8000}); self.app.store.set_password("geheim")
+        self.d["settings"]["mail"]["host"] = "alt.example"; before = json.loads(json.dumps(self.d)); name = self.app.act("backup/create", {})["backups"][0]["name"]
+        self.assertNotIn("geheim", self.app.store.read_backup(name).decode())
+        self.app.act("dislikes", {"articles": ["paprika"]}); self.d["settings"]["mail"]["host"] = "neu.example"; self.d["auto_state"] = {"done": "2027-01-03"}; self.app.create(wk, True)
+        s = self.app.act("backup/restore", {"name": name}); d = self.app.data
+        self.assertEqual((s["dislikes"], d["plans"], d["recipes"]), ([], before["plans"], before["recipes"])); self.assertEqual(d["settings"]["mail"]["host"], "neu.example"); self.assertEqual(d["auto_state"], {"done": "2027-01-03"})
+        self.assertEqual(app.Store(self.dir).data["dislikes"], [])
+        undo = next(b["name"] for b in s["backups"] if b["kind"] == "Vor dem Zurückholen"); self.assertEqual(self.app.act("backup/restore", {"name": undo})["dislikes"], ["paprika"])
+
+    def test_restore_from_file_and_old_version(self):
+        raw = (Path(__file__).parent / "testdaten" / "version1.json").read_text("utf-8"); self.app.act("backup/restore", {"data": raw})
+        self.assertEqual(self.app.data["version"], app.DATA_VERSION); self.assertIn("mehl", self.app.data["articles"]); self.assertFalse(self.app.data["settings"]["mail"]["on"])
+
+    def test_bad_backup_changes_nothing(self):
+        self.app.create("2027-01-04"); before = json.dumps(self.app.data); broken = json.loads(before); broken["plans"]["2027-01-04"]["days"] = 5
+        newer = dict(json.loads(before), version=99)
+        for data in ("", "[]", "{}", json.dumps(broken), json.dumps(newer), json.dumps(dict(newer, version="x"))):
+            with self.assertRaises(app.Problem): self.app.act("backup/restore", {"data": data})
+            self.assertEqual(json.dumps(self.app.data), before)
+        def without(change): x = json.loads(before); change(x); return json.dumps(x)
+        for change in (lambda x: x["articles"]["milch"].pop("quotes"), lambda x: x["recipes"]["r01"].pop("minutes"), lambda x: x["settings"]["auto"].update(time="acht"), lambda x: x["settings"].update(auto=3)):
+            with self.assertRaises(app.Problem): self.app.act("backup/restore", {"data": without(change)})
+            self.assertEqual(json.dumps(self.app.data), before)
+        for name in ("../wochenplan.json", "../mail-passwort", "2027-01-01_000000_tag.json", "", "None"):
+            with self.assertRaises(app.Problem): self.app.act("backup/restore", {"name": name})
+
+    def test_restore_fills_missing_settings(self):
+        x = json.loads(json.dumps(self.d)); del x["settings"]["auto"], x["settings"]["markets"], x["settings"]["mail"]["port"], x["price_state"]
+        self.app.act("backup/restore", {"data": json.dumps(x)}); s = self.app.data["settings"]
+        self.assertEqual((s["auto"], s["markets"], s["mail"]["port"], self.app.data["price_state"]), (app.default_settings()["auto"], list(app.preise.MARKETS), 587, {})); self.app.tick(dt.datetime(2027, 1, 3, 9))
+
+    def test_daily_backups_are_thinned_out(self):
+        start = dt.datetime(2027, 1, 1, 0, 5)
+        for k in range(120):
+            for h in (0, 5): self.app.backup_tick(start + dt.timedelta(days=k, hours=h))
+        days = [dt.date.fromisoformat(n[:10]) for n in self.app.store.backup_names()]; last = start.date() + dt.timedelta(days=119)
+        self.assertEqual(days[:14], [last - dt.timedelta(days=k) for k in range(14)]); self.assertEqual(len(days), 22); self.assertLess(days[-1], last - dt.timedelta(days=60))
+        for k in range(8): self.app.store.backup("hand", start + dt.timedelta(minutes=k))
+        self.assertEqual(sum("_hand" in n for n in self.app.store.backup_names()), 5)
+
+    def test_both_files_broken_uses_a_backup(self):
+        self.d["settings"]["budget"] = 123; self.app.store.backup("tag"); self.app.store.save(); self.app.store.save()
+        for f in ("wochenplan.json", "wochenplan.bak"): (self.dir / f).write_text("{kaputt")
+        self.assertEqual(app.Store(self.dir).data["settings"]["budget"], 123)
 
     # ---------- Preise ----------
 

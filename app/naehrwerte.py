@@ -113,6 +113,11 @@ NUTRITION = {
     "vegane_scheiben": (1, 293.2, 0.2, 21.2, 23.0, 0.3),  # Käsealternative, Basis Pflanzenfett, vegan, angereichert mit Vitamin B12 und Calcium
     "veganer_reibekaese": (1, 293.2, 0.2, 21.2, 23.0, 0.3),  # Käsealternative, Basis Pflanzenfett, vegan, angereichert mit Vitamin B12 und Calcium
     "veganer_feta": (1, 293.2, 0.2, 21.2, 23.0, 0.3),  # Käsealternative, Basis Pflanzenfett, vegan, angereichert mit Vitamin B12 und Calcium
+    "knaecke": (250, 327.4, 9.4, 59.3, 1.4, 19.9),  # Roggenvollkornknäckebrot
+    "salami": (1, 374.0, 23.5, 0.0, 30.9, 0.0),  # Salami
+    "maiswaffeln": (110, 389.3, 8.0, 79.4, 3.9, 2.2),  # Maiswaffeln gesalzen
+    "brezeln": (250, 388.7, 11.5, 73.7, 4.3, 4.2),  # Salzbrezeln/Salzstangen (Laugendauergebäck)
+    "cracker": (200, 495.2, 8.8, 58.5, 24.1, 4.3),  # Cracker
     "bruehe": (1, 0, 0, 0, 0, 0),  # in den üblichen Mengen vernachlässigbar
     "essig": (1, 0, 0, 0, 0, 0),
     "gewuerze": (0, 0, 0, 0, 0, 0),

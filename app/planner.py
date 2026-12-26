@@ -5,9 +5,11 @@ import math
 import random
 
 from seed import (BOXES, CATEGORIES, LEGUMES, LUNCHES, NOT_PRODUCE, PRODUCE_GRAMS,
-                  READY_MADE, suppers)
+                  READY_MADE, supper_parts)
 
-REPEAT_WEEKS = 3
+REPEAT_WEEKS = 3  # so lange kommt ein Gericht möglichst nicht wieder
+MEMORY_WEEKS = 12  # so weit schaut die Auswahl zurück, damit alle Gerichte drankommen
+RARE, RARE_WEEKS = "thunfisch", 8  # höchstens alle paar Wochen
 WEIGHTS = {"erwachsen": 1.0, "schulkind": 0.7, "kleinkind": 0.4}  # Portionsgrößen
 FULL_WEIGHT = 4.2  # Erwachsenenportionen, für die alle Mengen angegeben sind
 DINNER_SHARE = 2 / 3  # Rest eines Gerichts ist das Mittagessen am nächsten Tag
@@ -15,7 +17,8 @@ ROUNDING = 0.03  # so viel darf fehlen, bevor eine weitere Packung auf die Liste
 MIN_LEGUMES, MAX_SWEET, MAX_READY = 2, 1, 1
 UMLAUTS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
 MEALS = ("noon", "evening")
-SUPPERS = suppers()
+SUPPER_PARTS = supper_parts()
+PLANT_CHEESE = {"vegane_scheiben", "veganer_reibekaese", "veganer_feta"}
 MID_WEEK = 3  # ab Donnerstag kommt das Brot aus dem Nachkauf
 DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -120,7 +123,8 @@ def portions(data, week):
         warm = {
             "full": [n[0] / FULL_WEIGHT for n in noon], "with_rest": [DINNER_SHARE * n[0] / FULL_WEIGHT for n in noon],
             "rest_people": [0] * 7, "warm_people": [n[1] for n in noon],
-            "suppers": pick_suppers(data, week), "supper": [e[0] / FULL_WEIGHT if d >= first else 0 for d, e in enumerate(evening)],
+            "suppers": pick_suppers(data, week),
+            "supper": [e[0] / FULL_WEIGHT if d >= first else 0 for d, e in enumerate(evening)],
         }
     else:
         warm = {
@@ -138,23 +142,68 @@ def portions(data, week):
     }
 
 
+def supper_items(data, option, month, avoid):
+    """Zutaten einer Sorte als (Artikel, Menge) oder None, wenn sie nicht passt.
+
+    Bei der Brotzeit nimmt sich jeder, was er verträgt. Käse kommt deshalb wie im Grundeinkauf teils als
+    pflanzlicher Ersatz auf den Tisch, der Rest laktosefrei, falls das jemand braucht."""
+    if option["months"] and month not in option["months"]:
+        return None
+    out = []
+    for item in option["items"]:
+        article = data["articles"].get(item["a"])
+        if not article or item["a"] in data["dislikes"]:
+            return None
+        use = list(split_base(data, [item]))
+        milk = [data["articles"][aid]["milk"] for aid, _ in use]
+        dairy = article["milk"] in ("kuh", "laktosefrei")
+        if dairy and ("milcheiweiss" in avoid and all(m in ("kuh", "laktosefrei") for m in milk)
+                      or "laktose" in avoid and "kuh" in milk):
+            return None
+        out += use
+    return out
+
+
+def fits_all(data, item, avoid):
+    """Für die Brotzeiten aus Version 0.3.3: Verträgt und mag jeder diese Zutat?"""
+    article = data["articles"].get(item["a"])
+    return bool(article) and not skipped(data, item, avoid) and not (
+        "milcheiweiss" in avoid and article["milk"] in ("kuh", "laktosefrei"))
+
+
 def pick_suppers(data, week):
-    """Sieben Brotzeiten, jede Woche andere. Alle essen dasselbe, deshalb muss es für alle passen: Bei
-    Kuhmilcheiweiß-Unverträglichkeit fallen Ideen mit Milchprodukten weg, Laktose wird ersetzt.
-    Passt eine nicht mehr, rückt nur für diesen Tag eine andere nach."""
-    avoid, count = avoided(data), len(SUPPERS)
-    start = dt.date.fromisoformat(week).toordinal() // 7 * 7
+    """Sieben Brotzeiten aus Brot, Belag, Gemüse, Obst und etwas zum Knabbern. Die Sorten wechseln jeden Tag.
+    Passt eine nicht, rückt nur dafür eine andere nach."""
+    monday, avoid, days = dt.date.fromisoformat(week), avoided(data), []
+    start, kept = monday.toordinal() // 7, (data["plans"].get(week) or {}).get("suppers") or [None] * 7
 
-    def fits(supper):
-        milk = {(data["articles"].get(i["a"]) or {}).get("milk") for i in supper["items"]}
-        return not ("milcheiweiss" in avoid and milk & {"kuh", "laktosefrei"}) and not any(
-            i["a"] not in data["articles"] or skipped(data, i, avoid) for i in supper["items"])
+    def choose(part, day):
+        month = (monday + dt.timedelta(days=day)).month
+        found = [(o["name"], supper_items(data, o, month, avoid)) for o in SUPPER_PARTS[part]]
+        good = [x for x in found if x[1] is not None]
+        # Zum Knabbern reichen zwei Sorten pro Woche, sonst liegen viele angebrochene Packungen herum.
+        first = found[(start + (day % 2 if part == "knabbern" else day)) % len(found)]
+        return first if first[1] is not None else good[(start + day) % len(good)] if good else None
 
-    order = [SUPPERS[(start + i) % count] for i in range(count)]
-    good = [s for s in order if fits(s)]
-    spare = [s for s in order[7:] if fits(s)]
-    out = [s if fits(s) else spare.pop(0) if spare else None for s in order[:7]]
-    return [s or (good[i % len(good)] if good else None) for i, s in enumerate(out)]
+    for day in range(7):
+        if kept[day] and all(fits_all(data, i, avoid) for i in kept[day]["items"]):
+            uses = [cooked(data, i, avoid) for i in kept[day]["items"]]
+            days.append({"name": kept[day]["name"], "items": [{"a": a, "n": n} for a, n in uses]})
+            continue
+        bread, *sides = [choose(p, day) for p in ("brot", "gemuese", "obst", "knabbern")]
+        top = choose("belag", day) or choose("belag_ohne", day)
+        label = top and top[0]
+        if top and any(data["articles"][a]["swap"] is None and a in PLANT_CHEESE for a, _ in top[1]):
+            cheese, *rest = label.split(" und ")  # Der Käse steht immer vorn, nur für ihn gilt der Zusatz.
+            label = " und ".join([cheese + " (auch pflanzlich)", *rest])
+        main = " mit ".join(x for x in (bread and bread[0], label) if x)
+        extra = [s[0] for s in sides if s]
+        side = " und ".join(x for x in (", ".join(extra[:-1]), *extra[-1:]) if x)
+        chosen = [x for x in (bread, top, *sides) if x]
+        days.append({"name": ", dazu ".join(x for x in (main, side) if x),
+                     "items": [{"a": a, "n": n, **({"fruit": True} if x is sides[1] else {})} for x in chosen for a, n in x[1]]}
+                    if chosen else None)
+    return days
 
 
 def needed(data, days, factors):
@@ -164,6 +213,7 @@ def needed(data, days, factors):
     for aid, n in split_base(data, data["base"]["main"]):
         need[aid] = need.get(aid, 0) + n * factors["main"]
         sources.setdefault(aid, []).append("Grundeinkauf")
+    base_amount = dict(need)
     for index, rid in enumerate(days):
         recipe = recipes.get(rid)
         if not recipe:
@@ -181,24 +231,35 @@ def needed(data, days, factors):
                 sources[aid].append(label)
     for aid, n in split_base(data, data["base"]["mid"]):
         mid[aid] = mid.get(aid, 0) + n * factors["mid"]
+        base_amount[aid] = base_amount.get(aid, 0) + n * factors["mid"]
+    # Obst für die Brotzeit kommt aus dem Grundeinkauf. Nur was dort fehlt, wird zusätzlich gekauft.
+    fruit = {}
     for index, supper in enumerate(factors["suppers"]):
         factor = factors["supper"][index]
         for item in supper["items"] if supper and factor else []:
-            aid, n = cooked(data, item, avoid)
+            aid, n = item["a"], item["n"]
+            if item.get("fruit"):
+                fruit[aid] = fruit.get(aid, 0) + n * factor
+                continue
             if index >= MID_WEEK and mid and data["articles"][aid]["cat"] == CATEGORIES[1]:
                 mid[aid] = mid.get(aid, 0) + n * factor
                 continue
             need[aid] = need.get(aid, 0) + n * factor
             if DAYS[index][:2] not in sources.setdefault(aid, []):
                 sources[aid].append(DAYS[index][:2])
+    for aid, n in fruit.items():
+        missing = n - base_amount.get(aid, 0)
+        if missing > 0:
+            need[aid] = need.get(aid, 0) + missing
+            sources.setdefault(aid, []).append("Brotzeit")
     return need, mid, sources
 
 
-def nutrition(data, recipe):
+def nutrition(data, recipe, avoid=None):
     """Nährwerte einer Erwachsenenportion: kcal, Eiweiß, Kohlenhydrate, Fett, Ballaststoffe in g.
 
     Süße Gerichte und Brotzeiten reichen für eine Mahlzeit, alle anderen auch für Reste."""
-    total, missing, avoid = [0.0] * 5, [], avoided(data)
+    total, missing, avoid = [0.0] * 5, [], avoided(data) if avoid is None else avoid
     for item in recipe["items"]:
         aid, n = cooked(data, item, avoid) or (None, 0)
         article = data["articles"].get(aid)
@@ -303,11 +364,6 @@ def has(recipe, group):
     return any(i["a"] in group for i in recipe["items"])
 
 
-def supper_legumes(factors):
-    """An wie vielen Abenden die Brotzeit Hülsenfrüchte enthält."""
-    return sum(bool(s and n and has(s, LEGUMES)) for s, n in zip(factors["suppers"], factors["supper"]))
-
-
 def balance(data, days, factors):
     """Wochenbilanz nach den Empfehlungen der DGE."""
     settings = data["settings"]
@@ -323,7 +379,7 @@ def balance(data, days, factors):
             elif article and article["cat"] == CATEGORIES[0] and article["unit"] == "g" and aid not in NOT_PRODUCE:
                 grams += amount
     daily = int(round(grams / max(factors["person_days"], 1), -1))
-    legumes = sum(has(r, LEGUMES) for r in chosen) + supper_legumes(factors)
+    legumes = sum(has(r, LEGUMES) for r in chosen)
     ready = sum(has(r, READY_MADE) for r in chosen)
     fish, meat, sweet = (kinds.count(k) for k in ("fisch", "fleisch", "suess"))
     return [
@@ -377,9 +433,9 @@ def boxes(data, week):
 
 
 def recent_use(data, week):
-    """Rezept -> vor wie vielen Wochen es zuletzt dran war (nur die letzten Wochen)."""
+    """Rezept -> vor wie vielen Wochen es zuletzt dran war (nur die letzten Monate)."""
     monday, used = dt.date.fromisoformat(week), {}
-    for back in range(REPEAT_WEEKS, 0, -1):
+    for back in range(MEMORY_WEEKS, 0, -1):
         plan = data["plans"].get((monday - dt.timedelta(weeks=back)).isoformat())
         for rid in plan["days"] if plan else []:
             used[rid] = back
@@ -395,14 +451,18 @@ def score(data, week, days, used, factors, reserve=0):
     points = 200 * max(0, kinds.count("fleisch") - settings["max_meat"])
     points += 150 * abs(kinds.count("fisch") - settings["fish"])
     points += 60 * max(0, kinds.count("suess") - MAX_SWEET)
-    points += 50 * max(0, MIN_LEGUMES - supper_legumes(factors) - sum(has(r, LEGUMES) for r in chosen if r))
+    points += 50 * max(0, MIN_LEGUMES - sum(has(r, LEGUMES) for r in chosen if r))
     points += 40 * max(0, sum(has(r, READY_MADE) for r in chosen if r) - MAX_READY)
+    rare = {rid for rid in recipes if has(recipes[rid], {RARE})}
+    if any(used.get(rid, RARE_WEEKS) < RARE_WEEKS for rid in rare):
+        points += 150 * sum(r in rare for r in days)
     ids = [r for r in days if r]
     points += 500 * (len(ids) - len(set(ids)))
     for index, recipe in enumerate(chosen):
         if not recipe:
             continue
-        points += {1: 300, 2: 200, 3: 100}.get(used.get(recipe["id"]), 0)
+        back = used.get(recipe["id"], MEMORY_WEEKS + 1)
+        points += 100 * (REPEAT_WEEKS + 1 - back) if back <= REPEAT_WEEKS else 4 * (MEMORY_WEEKS + 1 - back)
         if recipe["months"] and month not in recipe["months"]:
             points += 150
         if index < 5 and recipe["minutes"] > 50:

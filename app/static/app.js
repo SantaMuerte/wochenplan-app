@@ -22,14 +22,14 @@ function amount(n, unit) {
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* Speicher voll oder gesperrt */ } };
 // Nach einem Update kann der gespeicherte Stand noch aus einer älteren Version stammen: fehlende Felder ergänzen.
-const complete = (s) => s && { fixed: [], nutrition: {}, portions: {}, dislikes: [], auto_state: {}, avoid: [], avoided: [], markets: {}, price_state: {}, ...s };
+const complete = (s) => s && { fixed: [], nutrition: {}, portions: {}, dislikes: [], auto_state: {}, avoid: [], avoided: [], markets: {}, price_state: {}, backups: [], ...s };
 let state = complete(load("state", null)), views = load("views", {}), queue = load("queue", []), synced = load("synced", 0);
 let tab = load("tab", "woche"), week = null, online = true, hideDone = load("hideDone", false), search = "";
 
 class Offline extends Error {}
 class ServerError extends Error {}
 async function api(path, body) {
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), path.startsWith("mail/") ? 60000 : 6000);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), /^(mail|backup)\//.test(path) ? 60000 : 6000);
   let res;
   try {
     res = await fetch("/api/" + path, body === undefined ? { signal: stop.signal } : {
@@ -221,7 +221,7 @@ const pages = {
       <h2>So ausgewogen ist die Woche</h2>
       <div class="card">${v.balance.map((b) => `<div class="bal ${b.ok ? "" : "miss"}"><span class="mark" aria-label="${b.ok ? "passt" : "passt nicht"}">${b.ok ? "✓" : "!"}</span><span>${esc(b.name)}</span><span class="val">${esc(b.value)}</span></div>`).join("")}</div>
       <p class="soft">Angelehnt an die Empfehlungen der Deutschen Gesellschaft für Ernährung. 550 g Obst und Gemüse am Tag gelten für Erwachsene, Kinder brauchen weniger.</p>
-      ${v.boxes.length ? `<h2>Ideen für Pausenbox und Snack</h2><div class="card"><ul class="plain">${v.boxes.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div><p class="soft">Alles dafür steht schon im Grundeinkauf. Für die Kleinen Möhren und Äpfel fein reiben oder dünsten.${state.avoided.includes("milcheiweiss") ? " Wer kein Kuhmilcheiweiß verträgt, nimmt Käse, Joghurt, Quark, Milch und Butter in der pflanzlichen Variante." : ""}</p>` : ""}`;
+      ${v.boxes.length ? `<h2>Ideen für Pausenbox und Snack</h2><div class="card"><ul class="plain">${v.boxes.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div><p class="soft">Alles dafür steht schon im Grundeinkauf.${state.avoided.includes("milcheiweiss") ? " Wer kein Kuhmilcheiweiß verträgt, nimmt Käse, Joghurt, Quark, Milch und Butter in der pflanzlichen Variante." : ""}</p>` : ""}`;
   },
 
   einkauf() {
@@ -289,6 +289,8 @@ const pages = {
       ${link("base", "Grundeinkauf", `${state.base.main.length} Artikel jede Woche, ${state.base.mid.length} zur Wochenmitte`)}
       ${link("prices", "Preise der Märkte", priceLine())}
       ${link("articles", "Artikel, Preise und Vorrat", `${Object.keys(state.articles).length} Artikel`)}</div>
+      <h2>Daten</h2><div class="card">
+      ${link("backups", "Sicherung", state.backups.length ? `Zuletzt am ${stamp(state.backups[0].at)}` : "Noch keine Sicherung")}</div>
       <p class="soft">Nährwerte: Max Rubner-Institut (2025), <a href="https://www.blsdb.de" target="_blank" rel="noopener">Bundeslebensmittelschlüssel 4.0</a>, DOI 10.25826/Data20251217-134202-0, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Auszug, gerundet und auf Portionen umgerechnet.</p>
       <p class="soft">Preise: Aldi Süd von aldi-sued.de, übrige Märkte von <a href="https://prices.openfoodfacts.org" target="_blank" rel="noopener">Open Prices</a>, © Open Food Facts und Mitwirkende, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>.</p>
       <p class="soft">Wochenplan ${esc(state.version || "")}</p>`;
@@ -297,6 +299,7 @@ const pages = {
 const kcal = (r) => state.nutrition?.[r.id] ? `, ca. ${Math.round(state.nutrition[r.id].adult[0] / 10) * 10} kcal` : "";
 const usable = (r) => r.active && !r.items.some((i) => !i.opt && gone(i));
 const when = (x) => new Date(x.length > 10 ? x : x + "T12:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric", year: "2-digit" });
+const stamp = (x) => new Date(x).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
 function priceLine() {
   const p = state.price_state;
   if (p.running) return "Preise werden gerade geprüft";
@@ -348,10 +351,9 @@ const ingredient = (i, factor) => {
   return `<li>${text}${use ? use.from ? ` <span class="soft">statt ${esc(a.name)}</span>` : "" : " <b>wird nicht vertragen, Ersatz fehlt</b>"}${use && state.avoided.length && b.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>`;
 };
 function supperBody(s, factor, count) {
-  return `<h2>Abends: ${esc(s.name)}</h2><h3>Zutaten für ${people(count)}</h3>
-    <div class="card"><ul class="plain">${s.items.map((i) => ingredient(i, factor)).join("")}</ul></div>
-    ${s.steps ? `<p>${esc(s.steps)}</p>` : ""}
-    <p class="soft">Für die Kleinsten Rohkost fein reiben oder dünsten und Brot in Streifen schneiden.</p>
+  // Hier hat der Server Ersatz und Sorten schon ausgesucht, weil sich jeder nimmt, was er verträgt.
+  return `<h2>Abends: Brotzeit</h2><p>${esc(s.name)}</p><h3>Zutaten für ${people(count)}</h3>
+    <div class="card"><ul class="plain">${s.items.map((i) => { const a = state.articles[i.a]; return a ? `<li>${amount(i.n * factor, a.unit)} ${esc(a.name)}${state.avoided.length && a.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>` : ""; }).join("")}</ul></div>
     ${nutritionTable(s.nutrition, "Nährwerte pro Portion Brotzeit")}`;
 }
 // at: {factor, people, rest} rechnet die Mengen auf die Esser eines Tages um, ohne at gelten sie für alle.
@@ -368,7 +370,6 @@ function recipeBody(r, at) {
     <div class="card"><ul class="plain">${r.items.map((i) => ingredient(i, factor)).join("")}</ul></div>
     ${r.items.some((i) => cooked(i)?.from) ? `<p class="soft">In der Zubereitung sind mit Milch, Butter, Sahne, Quark und Käse die Ersatzprodukte aus der Liste gemeint.</p>` : ""}
     ${r.steps ? `<h3>Zubereitung</h3><p>${steps}</p>` : ""}
-    ${r.hint ? `<h3>Für die Kleinsten</h3><p>${esc(r.hint)}</p>` : ""}
     ${nutritionTable(state.nutrition?.[r.id], `Nährwerte pro Portion am ${noon ? "Mittag" : "Abend"}`)}`;
 }
 
@@ -419,6 +420,20 @@ function drawFixed() {
       <button type="button" data-do="fixed-del" aria-label="${esc(f.name)} löschen">✕</button>
       <label class="unit check"><input type="checkbox" data-x="on" ${f.on ? "checked" : ""}> Jede Woche einrechnen</label></div>`).join("")}
     <button type="button" class="btn" data-do="fixed-add">Posten hinzufügen</button>${save}</form>`);
+}
+
+function drawBackups() {
+  open("Sicherung", `<p class="soft">Die App sichert jeden Tag alle Pläne, Rezepte, Preise und Einstellungen auf deinem Server. Die letzten 14 Tage bleiben erhalten, danach eine Sicherung pro Woche für zwei Monate. Das Mailpasswort ist nicht dabei.</p>
+    <p class="soft">Lade ab und zu eine Sicherung auf deinen PC herunter. Geht die Festplatte im Server kaputt, sind sonst auch die Sicherungen weg.</p>
+    <div class="row"><button class="btn main" data-do="backup-now">Jetzt sichern</button><label class="btn file">Datei vom Gerät zurückholen<input type="file" accept=".json,application/json" data-backup></label></div>
+    <div class="card">${state.backups.map((b) => `<div class="backup"><span>${stamp(b.at)}<span class="soft">${esc(b.kind)}</span></span>
+      <button class="btn" data-do="backup-ask" data-name="${esc(b.name)}">Zurückholen</button><a class="btn" href="/api/backup/${esc(b.name)}" download="wochenplan_${esc(b.name)}">Herunterladen</a></div>`).join("") || `<p class="empty">&nbsp; Noch keine Sicherung.</p>`}</div>`);
+}
+function askRestore(what, body) {
+  form = { restore: body };
+  open("Sicherung zurückholen?", `<p>Pläne, Häkchen, Rezepte, Preise und Einstellungen werden durch den Stand aus ${esc(what)} ersetzt. Was danach geändert wurde, ist dann weg.</p>
+    <p class="soft">Vorher sichert die App den jetzigen Stand, du kannst also zurück. Ein eingerichteter Mailversand bleibt, wie er ist.</p>
+    <div class="row"><button class="btn main" data-do="backup-restore">Zurückholen</button><button class="btn" data-do="backups">Abbrechen</button></div>`);
 }
 
 async function saveState(path, body, ok) {
@@ -516,7 +531,7 @@ const actions = {
       ${field("Beilage (für die Abwechslung, z. B. nudeln)", "side", r.side, "maxlength=40")}
       <h3>Zutaten für 4,2 Erwachsenenportionen, mit Resten für eine zweite Mahlzeit</h3>${state.settings.warm === "noon" ? `<p class="soft">Weil es bei euch mittags warm gibt, plant die App ohne Reste und nimmt zwei Drittel davon, bei süßen Gerichten alles.</p>` : ""}${rowsHtml("recipe")}
       <label class="field"><span>Zubereitung (Mengen wie {800 g} oder {500 ml} rechnen sich um)</span><textarea name="steps">${esc(r.steps)}</textarea></label>
-      ${field("Hinweis für die Kleinsten", "hint", r.hint)}${save}
+      ${save}
       ${r.id ? `<button type="button" class="btn bad" data-do="recipe-del" data-id="${esc(r.id)}">Rezept löschen</button>` : ""}</form>`);
   },
   "recipe-del": async (b) => { if (confirmTwice(b) && await saveState("recipe/delete", { id: b.dataset.id }, "Gelöscht.")) sheet.close(); },
@@ -586,6 +601,20 @@ const actions = {
       <label class="field"><span>Pflanzlicher Ersatz</span><select name="swap">${options({ "": "keiner", ...Object.fromEntries(Object.values(state.articles).filter((x) => x.id !== a.id && !["kuh", "laktosefrei"].includes(x.milk)).sort((x, y) => x.name.localeCompare(y.name, "de")).map((x) => [" " + x.id, x.name])) }, a.swap ? " " + a.swap.a : "")}</select></label></div></details>
       <details><summary class="soft">Nährwerte je 100 g</summary><div class="two">${["Gramm je Stück, bei g und ml 1", "Kalorien (kcal)", "Eiweiß (g)", "Kohlenhydrate (g)", "Fett (g)", "Ballaststoffe (g)"].map((label, i) => field(label, "n" + i, a.nutri ? num(a.nutri[i]) : i || a.unit === "Stk" ? "" : 1, "inputmode=decimal")).join("")}</div></details>${save}
       ${a.id ? `<button type="button" class="btn bad" data-do="article-del" data-id="${esc(a.id)}">Artikel löschen</button>` : ""}</form>`);
+  },
+  backups: drawBackups,
+  "backup-now": async () => { if (await saveState("backup/create", {}, "Gesichert.")) drawBackups(); },
+  "backup-ask": (b) => askRestore(`der Sicherung vom ${stamp(state.backups.find((x) => x.name === b.dataset.name).at)}`, { name: b.dataset.name }),
+  "backup-restore": async (b) => {
+    b.disabled = true;
+    // Offline Abgehaktes gehört zum alten Stand und muss vorher ankommen, sonst landet es in der Sicherung.
+    await flush();
+    if (queue.length) { b.disabled = false; return toast("Es sind noch Änderungen offen, die nicht beim Server sind. Bitte mit Verbindung noch einmal versuchen."); }
+    changes++;
+    const ok = await saveState("backup/restore", form.restore);
+    if (!ok) { b.disabled = false; return; }
+    views = {}; keep("views", views);
+    await refresh(); render(); sheet.close(); toast("Die Sicherung ist zurückgeholt.");
   },
   prices: () => { form = { prices: true }; drawPrices(); if (state.price_state.running) watchPrices(); },
   "prices-check": async () => {
@@ -699,6 +728,7 @@ document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.dataset.check) later("plan/check", { week, key: t.dataset.check, on: t.checked, amount: t.dataset.amount ? Number(t.dataset.amount) : undefined });
   else if ("hide" in t.dataset) { hideDone = t.checked; keep("hideDone", hideDone); render(); }
+  else if ("backup" in t.dataset && t.files[0]) { const f = t.files[0]; if (f.size > 9e6) { t.value = ""; return toast("Die Datei ist zu groß für eine Sicherung vom Wochenplan."); } f.text().then((data) => askRestore(`der Datei ${f.name}`, { data })); }
   else if ("move" in t.dataset && t.value !== "") planCall("plan/move", { day: form.day, to: Number(t.value) }).then((ok) => ok && sheet.close());
 });
 document.addEventListener("input", (e) => {

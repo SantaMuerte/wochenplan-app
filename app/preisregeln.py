@@ -57,6 +57,7 @@ schmand ;; schmand|saure sahne ;; lakto|minus ?l|vegan|kuchen ;; 150-250
 schmand_lf ;; (lakto|minus ?l).*(schmand|saure sahne)|(schmand|saure sahne).*(lakto|minus ?l) ;; ^$ ;; 150-250
 spaetzle ;; spätzle|knöpfle ;; käse|pfanne|linsen ;; 400-1000
 gnocchi ;; gnocchi ;; gefüllt|pfanne|süßkartoffel|mini|sauce ;; 400-1000
+salami ;; salami ;; pizza|vegan|snack|mini|stick|baguette|pute|geflügel|cabanossi ;; 80-300
 haehnchenbrust ;; hähnchen[ -]?(brust|geschnetzel) ;; innen|paniert|gewürz|marin|bio|schnitzel|fertig|sauce|gegart|curry|gebacken|paprika|scheiben|aufschnitt|geräuchert ;; 390-1500
 haehnchenschenkel ;; hähnchen[ -]?schenkel ;; steak|bio|gewürz|marin|bbq|gegart ;; 900-2500
 putenschnitzel ;; puten[ -]?(schnitzel|brustfilet) ;; wiener|paniert|bio|150 g|geräuchert ;; 390-1200

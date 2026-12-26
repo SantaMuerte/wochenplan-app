@@ -24,13 +24,18 @@ PORT = int(os.environ.get("PORT", "8080"))
 STATIC = Path(__file__).parent / "static"
 VERSION = (Path(__file__).parent / "VERSION").read_text("utf-8").strip()
 KINDS = ("veg", "fleisch", "fisch", "suess")
-DATA_VERSION = 5
+DATA_VERSION = 6
 AVOID = ("laktose", "milcheiweiss")
 MILK = ("", "pruefen", "laktosefrei", "kuh")
 CHECK_DAYS = 7  # so oft werden die Preise abgerufen
 CHECK_RETRY_HOURS = 6
 RETRY_MINUTES = 15
 CATCH_UP_HOURS = 24
+# Sicherungen: Dateiname JJJJ-MM-TT_HHMMSS_Art.json. Von den täglichen bleiben 14 und danach eine pro Woche.
+BACKUP_KINDS = {"tag": "Automatisch", "hand": "Selbst gesichert", "update": "Vor einem Update", "vorher": "Vor dem Zurückholen"}
+BACKUP_RE = re.compile(r"(\d{4}-\d\d-\d\d)_(\d{6})_(" + "|".join(BACKUP_KINDS) + r")\.json")
+BACKUP_DAYS, BACKUP_WEEKS, BACKUP_OTHERS = 14, 8, 5
+MAX_UPLOAD = 10_000_000
 MAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 
 
@@ -62,20 +67,35 @@ class Store:
     def __init__(self, folder):
         self.lock = threading.RLock()
         self.file, self.secret = folder / "wochenplan.json", folder / "mail-passwort"
-        folder.mkdir(parents=True, exist_ok=True)
+        self.backups = folder / "sicherungen"
+        self.backups.mkdir(parents=True, exist_ok=True)
         self.data = self._load()
+        if self.data.get("version", 1) < DATA_VERSION:
+            try:
+                self.backup("update")
+            except OSError as e:
+                print(f"Vor dem Update konnte nichts gesichert werden: {e}", flush=True)
         self._upgrade()
 
     def _load(self):
         backup = self.file.with_suffix(".bak")
+        broken = False
         for path in (self.file, backup):
             if not path.exists():
                 continue
             try:
                 return json.loads(path.read_text("utf-8"))
             except ValueError:
+                broken = True
                 print(f"{path} ist beschädigt.", flush=True)
                 path.replace(path.with_name(f"{path.name}.defekt-{int(time.time())}"))
+        for name in self.backup_names() if broken else []:
+            try:
+                data = json.loads((self.backups / name).read_text("utf-8"))
+                print(f"Es geht mit der Sicherung {name} weiter.", flush=True)
+                return data
+            except (OSError, ValueError):
+                print(f"Die Sicherung {name} ist nicht lesbar.", flush=True)
         return {"settings": default_settings(), "articles": seed.articles(), "recipes": seed.recipes(),
                 "base": seed.base(), "fixed": seed.fixed(), "version": DATA_VERSION, "dislikes": [], "members": default_members(),
                 "standard": everyone_home(), "presence": {}, "plans": {}, "auto_state": {},
@@ -92,6 +112,21 @@ class Store:
         if self.data["version"] < 5:
             self.data["settings"].setdefault("warm", "evening")  # so hat die App bisher geplant
             self.data["version"] = 5
+        if self.data["version"] < 6:
+            fresh = seed.articles()
+            for aid in seed.V6_ARTICLES:
+                self.data["articles"].setdefault(aid, fresh[aid])
+            if "knaecke" in self.data["articles"] and not self.data["articles"]["knaecke"]["nutri"]:
+                self.data["articles"]["knaecke"]["nutri"] = fresh["knaecke"]["nutri"]
+            for rid, recipe in seed.recipes().items():
+                if rid in seed.V6_RECIPES:
+                    self.data["recipes"].setdefault(rid, recipe)
+            this_week = planner.monday_of(dt.date.today()).isoformat()
+            for week, plan in self.data["plans"].items():
+                # Wer schon eingekauft hat, behält seine Brotzeiten. Vergangenes bleibt ohnehin, wie es war.
+                if planner.warm_meal(self.data, week) == "noon" and (week < this_week or plan.get("got")):
+                    plan["suppers"] = seed.old_suppers(week)
+            self.data["version"] = 6
         self._upgrade_ticks()
 
     def _update_recipes(self, known):
@@ -168,13 +203,52 @@ class Store:
             amounts = {r["key"]: r["amount"] for r in shop["main"] + shop["mid"]}
             plan["got"] = {key: amounts.get(key, 0) for key in plan.pop("checked", [])}
 
+    def _write(self, path):
+        tmp = path.with_suffix(".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        return tmp
+
+    # ---------- Sicherungen ----------
+
+    def backup_names(self):
+        """Dateinamen, die neueste zuerst."""
+        return sorted((p.name for p in self.backups.iterdir() if BACKUP_RE.fullmatch(p.name)), reverse=True)
+
+    def backup(self, kind, now=None):
+        """Den jetzigen Stand ablegen, ohne Mailpasswort, denn das steht nicht in den Daten."""
+        with self.lock:
+            path = self.backups / f"{now or dt.datetime.now():%Y-%m-%d_%H%M%S}_{kind}.json"
+            os.replace(self._write(path), path)
+            self._prune()
+            return path.name
+
+    def _prune(self):
+        count, weeks = {}, set()
+        for name in self.backup_names():
+            day, _, kind = BACKUP_RE.fullmatch(name).groups()
+            count[kind] = count.get(kind, 0) + 1
+            if kind != "tag":
+                keep = count[kind] <= BACKUP_OTHERS
+            elif count[kind] <= BACKUP_DAYS:
+                keep = True
+            else:
+                week = planner.monday_of(dt.date.fromisoformat(day))
+                keep = week not in weeks and len(weeks) < BACKUP_WEEKS
+                weeks.add(week)
+            if not keep:
+                (self.backups / name).unlink(missing_ok=True)
+
+    def read_backup(self, name):
+        if not BACKUP_RE.fullmatch(name) or not (self.backups / name).is_file():
+            raise Problem("Diese Sicherung gibt es nicht mehr.")
+        return (self.backups / name).read_bytes()
+
     def save(self):
         with self.lock:
-            tmp = self.file.with_suffix(".tmp")
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self.data, f, ensure_ascii=False, indent=1)
-                f.flush()
-                os.fsync(f.fileno())
+            tmp = self._write(self.file)
             if self.file.exists():
                 os.replace(self.file, self.file.with_suffix(".bak"))
             os.replace(tmp, self.file)
@@ -224,6 +298,15 @@ def items(data, raw):
         if item.get("opt"):
             row["opt"] = True
     return list(out.values())
+
+
+def fill(data, defaults):
+    """Fehlende Angaben ergänzen, auch in den Unterpunkten der Einstellungen."""
+    for key, value in defaults.items():
+        if isinstance(value, dict) and value and isinstance(data.get(key), dict):
+            fill(data[key], value)
+        else:
+            data.setdefault(key, copy.deepcopy(value))
 
 
 class App:
@@ -285,7 +368,7 @@ class App:
         done = planner.tick_off(self.data, shop["main"] + shop["mid"], plan["got"])
         done += [e["key"] for e in shop["extras"] + shop["fixed"] if e["key"] in plan["got"]]
         base["plan"] = {**{k: v for k, v in plan.items() if k != "got"}, "checked": done}
-        suppers = [s and {**s, "nutrition": planner.nutrition(self.data, {**s, "kind": "suess"})} for s in factors["suppers"]]
+        suppers = [s and {**s, "nutrition": planner.nutrition(self.data, {**s, "kind": "suess"}, set())} for s in factors["suppers"]]
         return {**base, "shopping": shop, "suppers": suppers,
                 "balance": planner.balance(self.data, days, factors), "lunches": planner.lunches(self.data, week),
                 "boxes": planner.boxes(self.data, week)}
@@ -305,7 +388,9 @@ class App:
                 "categories": seed.CATEGORIES,
                 "today": today.isoformat(), "this_week": planner.monday_of(today).isoformat(),
                 "next_week": planner.target_week(today).isoformat(),
-                "auto_state": self.data["auto_state"]}
+                "auto_state": self.data["auto_state"],
+                "backups": [{"name": n, "kind": BACKUP_KINDS[BACKUP_RE.fullmatch(n)[3]],
+                             "at": f"{n[:10]}T{n[11:13]}:{n[13:15]}"} for n in self.store.backup_names()]}
 
     def refill(self):
         """Nach geänderter Anwesenheit: Tage ohne Esser leeren, wieder besetzte Tage füllen."""
@@ -388,6 +473,70 @@ class App:
                 state["done"] = stamp
             self.data["auto_state"] = state
             self.store.save()
+
+    # ---------- Sicherung ----------
+
+    def backup_tick(self, now):
+        """Einmal am Tag sichern."""
+        with self.store.lock:
+            today = f"{now:%Y-%m-%d}"
+            if not any(n.startswith(today) and n.endswith("_tag.json") for n in self.store.backup_names()):
+                self.store.backup("tag", now)
+
+    def restore(self, raw):
+        """Einen gesicherten Stand übernehmen. Passt etwas daran nicht, bleibt alles, wie es ist."""
+        try:
+            new = json.loads(raw)
+        except ValueError:
+            new = None
+        if not isinstance(new, dict) or not {"settings", "articles", "recipes", "base", "members", "plans"} <= set(new):
+            raise Problem("Das ist keine Sicherung vom Wochenplan.")
+        if not isinstance(new.get("version", 1), int) or new.get("version", 1) > DATA_VERSION:
+            raise Problem("Die Sicherung stammt aus einer neueren Version der App. Bitte aktualisiere zuerst die App.")
+        store, old = self.store, self.store.data
+        store.backup("vorher")
+        try:
+            store.data = new
+            store._upgrade()
+            fill(new, {"dislikes": [], "fixed": seed.fixed(), "standard": everyone_home(), "presence": {}, "avoid": [],
+                       "avoid_known": False, "price_state": {}, "settings": default_settings()})
+            # Das gespeicherte Passwort gehört zum jetzigen Mailkonto, deshalb bleibt es dabei.
+            if store.password():
+                new["settings"]["mail"] = copy.deepcopy(old["settings"]["mail"])
+            else:
+                new["settings"]["mail"]["on"] = False
+            new["auto_state"] = old["auto_state"]  # sonst ginge die Mail dieser Woche noch einmal raus
+            self.refill()
+            self.reprice()
+            json.dumps(self.state())
+            for recipe in new["recipes"].values():
+                seed.fingerprint(recipe), recipe["active"]  # KeyError, wenn etwas fehlt
+            soon = planner.target_week(dt.date.today()).isoformat()
+            planner.pick_days(new, soon)
+            planner.boxes(new, soon)
+            hour, minute = map(int, new["settings"]["auto"]["time"].split(":"))
+            dt.time(hour, minute)
+            if new["settings"]["auto"]["weekday"] not in range(7):
+                raise ValueError("Wochentag")
+            for state_key in ("tried", "last"):
+                if new["price_state"].get(state_key):
+                    dt.datetime.fromisoformat(new["price_state"][state_key])
+            for week in new["plans"]:
+                json.dumps(self.view(week))
+                mailer.plan_mail(new, week)
+        except Exception as e:
+            store.data = old
+            print(f"Sicherung nicht übernommen: {type(e).__name__}: {e}", flush=True)
+            raise Problem("Diese Sicherung ist unvollständig oder beschädigt. Es wurde nichts geändert.") from e
+
+    def do_backup_create(self, _body):
+        self.store.backup("hand")
+        return self.state()
+
+    def do_backup_restore(self, body):
+        """Eine Sicherung vom Server (name) oder eine hochgeladene Datei (data) zurückholen."""
+        self.restore(body["data"] if isinstance(body.get("data"), str) else self.store.read_backup(str(body.get("name"))))
+        return self.state()
 
     # ---------- Preise ----------
 
@@ -809,7 +958,7 @@ class Handler(BaseHTTPRequestHandler):
     TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
              ".css": "text/css; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 
-    def reply(self, status, content, kind="application/json; charset=utf-8"):
+    def reply(self, status, content, kind="application/json; charset=utf-8", extra=None):
         if not isinstance(content, bytes):
             content = json.dumps(content, ensure_ascii=False).encode()
         self.send_response(status)
@@ -818,6 +967,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(content)
@@ -838,6 +989,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.guarded(self._state)
         if path == "/api/plan":
             return self.guarded(lambda: self._view(query.removeprefix("week=")))
+        if path.startswith("/api/backup/"):
+            return self._download(path.removeprefix("/api/backup/"))
         name = "index.html" if path == "/" else path.lstrip("/")
         file = STATIC / name
         if "/" in name or name.startswith(".") or file.suffix not in self.TYPES or not file.is_file():
@@ -845,6 +998,13 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, file.read_bytes(), self.TYPES[file.suffix])
 
     do_HEAD = do_GET
+
+    def _download(self, name):
+        try:
+            content = self.app.store.read_backup(name)
+        except Problem as e:
+            return self.reply(404, {"error": str(e)})
+        self.reply(200, content, extra={"Content-Disposition": f'attachment; filename="wochenplan_{name}"'})
 
     def _state(self):
         with self.app.store.lock:
@@ -860,7 +1020,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Nicht erlaubt."})
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= size <= 200_000:
+            if self.path == "/api/backup/restore" and size > MAX_UPLOAD:
+                self.close_connection = True
+                return self.reply(400, {"error": "Die Datei ist zu groß für eine Sicherung vom Wochenplan."})
+            if not 0 <= size <= (MAX_UPLOAD if self.path == "/api/backup/restore" else 200_000):
                 raise ValueError
             body = json.loads(self.rfile.read(size) or b"{}")
             if not isinstance(body, dict):
@@ -875,10 +1038,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def scheduler(app):
     while True:
-        try:
-            app.tick(dt.datetime.now())
-        except Exception:
-            traceback.print_exc()
+        for job in (app.backup_tick, app.tick):
+            try:
+                job(dt.datetime.now())
+            except Exception:
+                traceback.print_exc()
         time.sleep(30)
 
 

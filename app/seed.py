@@ -127,6 +127,10 @@ pflanzensahne|Pflanzliche Kochcreme|ml|200|0.90|2
 vegane_scheiben|Vegane Käsescheiben|g|150|1.00|2
 veganer_reibekaese|Veganer Reibekäse|g|150|1.00|2
 veganer_feta|Vegane Hirtenkäse-Alternative|g|150|1.80|2
+salami|Salami|g|200|1.80|2
+maiswaffeln|Maiswaffeln|Stk|1|0.90|5
+brezeln|Salzbrezeln oder Salzstangen|Stk|1|0.90|5
+cracker|Cracker|Stk|1|1.00|5
 """
 
 # Milch: kuh = Milcheiweiß und Laktose, laktosefrei = nur Milcheiweiß, pruefen = je nach Marke steckt Milch drin.
@@ -136,6 +140,7 @@ _MILK = {
     "laktosefrei": "gouda kaesescheiben reibekaese emmentaler hartkaese milch_lf joghurt_lf quark_lf butter_lf sahne_lf "
                    "schmand_lf mozzarella_lf feta_lf",
     "pruefen": "vollkornbrot toast burgerbroetchen wraps aufschnitt aufstrich gnocchi wiener fischstaebchen tk_bratlinge "
+               "salami maiswaffeln brezeln cracker "
                "tk_mischgemuese roestzwiebeln muesli knaecke nussmus broesel bruehe gewuerze margarine",
 }
 # Artikel: (pflanzlicher Ersatz, Menge des Ersatzes je Einheit)
@@ -216,6 +221,23 @@ Fisch-Gemüse-Topf mit Kartoffeln|fisch|kartoffeln|40||seelachs 750, kartoffeln 
 Shakshuka mild mit Brot|veg|brot|30||eier 10, tomaten_gehackt 3, paprika? 3, zwiebeln 200, feta? 200, vollkornbrot 1, oel 40|Zwiebeln und Paprika weich braten, Tomaten 10 Minuten einkochen. Mulden formen, Eier hineinschlagen und zugedeckt ganz stocken lassen.|Eigelb muss fest sein.
 Spargel mit Kartoffeln und Rührei|veg|kartoffeln|50|4,5,6|spargel 1500, kartoffeln 2000, eier 10, butter 100|Spargel schälen und 15 Minuten kochen, Kartoffeln garen. Eier fest stocken lassen, zerlassene Butter dazu.|Spargel weich kochen und in kurze Stücke schneiden.
 Hackbällchen mit Möhrengemüse und Püree|fleisch|kartoffeln|55||hackfleisch 500, eier 1, moehren 1000, kartoffeln 2000, milch 400, butter 50, broesel 60, oel 40, bruehe 5|Hackfleisch mit Ei und Paniermehl zu Bällchen formen und durchbraten. Möhren in etwas Brühe dünsten. Kartoffeln mit Milch und Butter stampfen.|Bällchen zerteilen.
+Kartoffelgulasch mit Paprika und Brot|veg|kartoffeln|45||kartoffeln 2500, zwiebeln 400, paprika? 3, tomaten_passiert 1, vollkornbrot 1, oel 40, bruehe 20|Zwiebeln und Paprika anbraten, Kartoffelwürfel dazu. Mit Tomaten und {1000 ml} Brühe 25 Minuten schmoren, mild mit Paprikapulver würzen. Mit Brot servieren.|Kartoffeln zerdrücken, Paprika sehr weich garen.
+Mildes Linsen-Kartoffel-Curry mit Erbsen|veg|kartoffeln|35||rote_linsen 300, kartoffeln 1800, tk_erbsen 500, kokosmilch 1, zwiebeln 200, oel 30, bruehe 20|Zwiebeln anbraten, etwas mildes Currypulver dazu. Kartoffelwürfel, Linsen und {1000 ml} Brühe 20 Minuten kochen. Erbsen und Kokosmilch 5 Minuten mitgaren.|Erbsen und Kartoffeln zerdrücken.
+Nudeln mit Erbsen-Zitronen-Soße|veg|nudeln|25||nudeln 1000, tk_erbsen 750, zitrone 1, hartkaese 100, zwiebeln 100, oel 60, bruehe 5|Zwiebeln anbraten, Erbsen mit etwas Brühe 8 Minuten garen. Die Hälfte mit Öl und Zitronensaft pürieren und alles mit den Nudeln mischen. Mit Käse servieren.|Alle Erbsen pürieren.
+Weiße-Bohnen-Eintopf mit Möhren und Kartoffeln|veg|brot|40||weisse_bohnen 3, moehren 600, kartoffeln 1200, zwiebeln 200, vollkornbrot 1, oel 30, bruehe 30|Zwiebeln, Möhren und Kartoffeln würfeln und anbraten. Mit {1500 ml} Brühe 20 Minuten kochen, Bohnen 5 Minuten mitgaren. Mit Brot servieren.|Bohnen und Gemüse zerdrücken.
+Couscous-Pfanne mit Erbsen, Möhren und Kichererbsen|veg|couscous|25||couscous 600, tk_erbsen_moehren 1000, kichererbsen 2, zwiebeln 200, oel 40, bruehe 15|Zwiebeln und Gemüse anbraten, Kichererbsen dazu. Couscous mit heißer Brühe quellen lassen und unterheben.|Kichererbsen zerdrücken, Couscous etwas feuchter lassen.
+Weißkohleintopf mit Kartoffeln und Tomaten|veg|kartoffeln|50|9,10,11,12,1,2,3|weisskohl 1, kartoffeln 1500, moehren? 400, tomaten_gehackt 2, zwiebeln 200, vollkornbrot 1, oel 30, bruehe 30|Kohl in feine Streifen schneiden und mit Zwiebeln und Möhren anbraten. Kartoffeln, Tomaten und {1500 ml} Brühe dazu und 35 Minuten kochen. Mit Brot servieren.|Kohl sehr weich garen, kleine Portion.
+Möhren-Kartoffel-Stampf mit gebratenen Eiern|veg|kartoffeln|40||kartoffeln 2000, moehren 1200, eier 10, milch 300, butter 40, oel 20|Kartoffeln und Möhren weich kochen und mit Milch und Butter stampfen. Eier von beiden Seiten durchbraten.|Eigelb muss fest sein, Ei klein schneiden.
+Linsenreis mit Möhren und Röstzwiebeln|veg|reis|45||reis 500, tellerlinsen 300, moehren 600, zwiebeln 200, roestzwiebeln? 1, oel 40, bruehe 15|Linsen 15 Minuten vorkochen. Zwiebeln und Möhren anbraten, Reis, Linsen und {1200 ml} Brühe dazu und 20 Minuten garen. Mit Röstzwiebeln bestreuen.|Ohne Röstzwiebeln anbieten, Linsen zerdrücken.
+Seelachs mit Kartoffeln und Tomaten vom Blech|fisch|kartoffeln|55||seelachs 750, kartoffeln 2200, tomaten_gehackt 2, zwiebeln 200, oel 50|Kartoffelscheiben mit Öl bei 200 °C 25 Minuten backen. Aufgetauten Fisch, Zwiebeln und Tomaten darauf verteilen und 20 Minuten weiterbacken.|Fisch sorgfältig auf Gräten prüfen.
+Nudeln mit Seelachs in Tomatensoße|fisch|nudeln|35||nudeln 1000, seelachs 750, tomaten_passiert 2, moehren? 300, zwiebeln 200, oel 30|Zwiebeln und fein geriebene Möhren anbraten, Tomaten dazu und 10 Minuten köcheln. Fischstücke 8 Minuten darin garen und mit Nudeln mischen.|Fisch sorgfältig auf Gräten prüfen.
+Fischfrikadellen mit Erbsen und Reis|fisch|reis|40||seelachs 750, eier 2, broesel 100, tk_erbsen 750, reis 600, oel 60, zitrone 1|Aufgetauten Fisch gut ausdrücken, fein hacken und mit Eiern und Paniermehl zu Frikadellen formen. Durchbraten, dazu Reis und Erbsen garen.|Fisch vor dem Hacken auf Gräten prüfen, Erbsen zerdrücken.
+Gemüse-Kartoffel-Omelett aus dem Ofen|veg|kartoffeln|50||kartoffeln 1800, eier 10, tk_mischgemuese 750, zwiebeln 100, oel 40|Kartoffeln vorkochen, in Scheiben schneiden und mit Gemüse und Zwiebeln anbraten. Verquirlte Eier darübergießen und bei 180 °C 25 Minuten fest stocken lassen.|In Streifen schneiden, Ei ganz durchgaren.
+Blumenkohl-Kichererbsen-Curry mit Reis|veg|reis|40||blumenkohl 1, kichererbsen 2, kokosmilch 1, tomaten_gehackt 1, reis 600, zwiebeln 200, oel 30|Zwiebeln anbraten, etwas mildes Currypulver dazu. Blumenkohlröschen, Tomaten und Kokosmilch 15 Minuten köcheln, Kichererbsen erwärmen. Mit Reis servieren.|Röschen weich garen, Kichererbsen zerdrücken.
+Reispfanne mit Hackfleisch und Weißkohl|fleisch|reis|45|9,10,11,12,1,2,3|hackfleisch 500, weisskohl 1, reis 600, moehren? 300, zwiebeln 200, oel 20, bruehe 10|Hackfleisch krümelig durchbraten. Zwiebeln, Möhren und feine Kohlstreifen dazu und mit etwas Brühe 20 Minuten schmoren. Gekochten Reis unterheben.|Kohl sehr weich garen, kleine Portion.
+Apfel-Hafer-Auflauf, vorher Möhrensticks|suess|hafer|50||haferflocken 500, aepfel 1200, milch 1000, eier 4, zucker 40, moehren? 400|Apfelwürfel, Haferflocken, Milch, Eier, Zucker und Zimt mischen und bei 180 °C 35 Minuten backen.|Möhren dünsten statt roh geben.
+Zucchini-Reis-Auflauf mit Tomaten|veg|reis|55|6,7,8,9|zucchini 4, reis 500, tomaten_gehackt 2, eier 4, reibekaese 200, zwiebeln 200, oel 30|Reis knapp garen. Zucchini und Zwiebeln anbraten, mit Reis, Tomaten und Eiern mischen, Käse darüber und bei 180 °C 30 Minuten backen.|Zucchini weich garen.
+Nudeln mit Tomaten-Kichererbsen-Soße|veg|nudeln|30||nudeln 1000, kichererbsen 2, tomaten_passiert 3, moehren? 300, zwiebeln 200, oel 40|Zwiebeln und fein gewürfelte Möhren anbraten, Tomaten dazu und 15 Minuten köcheln. Kichererbsen zur Hälfte zerdrücken und unterrühren.|Alle Kichererbsen zerdrücken, Nudeln klein schneiden.
 """
 
 
@@ -246,24 +268,38 @@ LUNCHES = [
     ("Vollkornbrot mit Nussmus, Banane und Möhrensticks", ["vollkornbrot", "nussmus", "bananen", "moehren"]),
 ]
 
-# Brotzeit am Abend, wenn es mittags warm gibt. Mengen für 4,2 Erwachsenenportionen.
-# Name | Zutaten | Zubereitung, falls nötig
-_SUPPERS = """
-Vollkornbrot mit Gouda, Gurke und Tomaten|vollkornbrot 1, gouda 160, gurke 1, tomaten 250|
-Vollkornbrot mit Hummus und Möhrensticks|vollkornbrot 1, aufstrich 1, moehren 500|
-Käsetoast aus dem Ofen mit Tomaten|toast 1, reibekaese 200, tomaten 500|Toast mit Tomatenscheiben und Käse belegen und bei 200 °C 8 Minuten überbacken.
-Vollkornbrot mit hartgekochten Eiern, Gurke und Tomaten|vollkornbrot 1, eier 5, gurke 1, tomaten 250|
-Wraps mit Hummus, Salat und Paprika|wraps 1, aufstrich 1, salat 1, paprika 2|
-Vollkornbrot mit Kräuterquark, Paprika und Gurke|vollkornbrot 1, quark 500, tk_kraeuter 1, paprika 1, gurke 1|Quark mit Kräutern und etwas Salz verrühren.
-Vollkornbrot mit Aufschnitt, Gurke und Paprika|vollkornbrot 1, aufschnitt 1, gurke 1, paprika 1|
-Bohnen-Mais-Salat mit Toast|kidneybohnen 2, mais 1, paprika 2, oel 30, essig 20, toast 1|Bohnen und Mais abspülen, mit Paprikawürfeln, Öl und Essig mischen.
-Vollkornbrot mit Hirtenkäse und Tomatensalat|vollkornbrot 1, feta 200, tomaten 500, oel 20, essig 10|
-Vollkornbrot mit weißem Bohnenaufstrich und Möhrensticks|vollkornbrot 1, weisse_bohnen 2, oel 40, essig 10, moehren 500|Bohnen abspülen und mit Öl, Essig und etwas Salz pürieren.
-Rührei mit Vollkornbrot und Tomaten|vollkornbrot 1, eier 7, tomaten 500, oel 20|Eier verquirlen und in der Pfanne fest stocken lassen.
-Toast mit Nussmus und Apfelspalten, dazu Möhren|toast 1, nussmus 0.5, aepfel 600, moehren 300|
-Kichererbsensalat mit Gurke und Paprika, dazu Vollkornbrot|vollkornbrot 1, kichererbsen 2, gurke 1, paprika 1, oel 30, essig 20|Kichererbsen abspülen, mit Gemüsewürfeln, Öl und Essig mischen.
-Vollkornbrot mit Rote-Linsen-Aufstrich und Gurke|vollkornbrot 1, rote_linsen 200, oel 30, essig 10, gurke 1|Linsen in wenig Wasser 12 Minuten weich kochen, abkühlen lassen und mit Öl, Essig und etwas Salz pürieren.
-Ei-Sandwich mit Salat und Gurke|toast 1, eier 5, salat 1, gurke 1|Eier hart kochen und in Scheiben schneiden.
+# Brotzeit am Abend, wenn es mittags warm gibt: von jedem Baustein eine Sorte, jeden Tag eine andere.
+# Mengen für 4,2 Erwachsenenportionen. Baustein | Sorte | Zutaten | Monate ("" = immer)
+# "belag_ohne" springt ein, wenn Käse nicht geht.
+_SUPPER = """
+brot|Vollkornbrot|vollkornbrot 0.7|
+brot|Vollkornbrot|vollkornbrot 0.7|
+brot|Brötchen oder Toast|toast 0.7|
+belag|Gouda|gouda 140|
+belag|Hirtenkäse|feta 150|
+belag|Käse und Aufschnitt|gouda 80, aufschnitt 0.5|
+belag|Käsescheiben|kaesescheiben 0.7|
+belag|Gouda und Hummus|gouda 90, aufstrich 0.4|
+belag|Käse und hartgekochten Eiern|gouda 80, eier 4|
+belag|Gouda und Salami|gouda 90, salami 80|
+belag|Hirtenkäse und Hummus|feta 100, aufstrich 0.4|
+belag_ohne|Hummus|aufstrich 0.8|
+belag_ohne|hartgekochten Eiern|eier 5|
+belag_ohne|Nussmus|nussmus 0.5|
+gemuese|Gurke|gurke 1|
+gemuese|Möhrensticks|moehren 450|
+gemuese|Tomaten|tomaten 400|
+gemuese|Paprika|paprika 2|
+gemuese|Gurke und Tomaten|gurke 0.5, tomaten 200|
+gemuese|Paprika und Möhren|paprika 1, moehren 250|
+obst|Äpfel|aepfel 300|
+obst|Clementinen|clementinen 300|11,12,1,2
+obst|Bananen|bananen 300|
+obst|Obst der Saison|obst 300|
+knabbern|Maiswaffeln|maiswaffeln 0.5|
+knabbern|Salzbrezeln|brezeln 0.25|
+knabbern|Knäckebrot|knaecke 0.25|
+knabbern|Cracker|cracker 0.25|
 """
 
 # Pausenbox und Snack für Schulkinder
@@ -349,9 +385,13 @@ def recipes():
     return out
 
 
-def suppers():
-    rows = (line.split("|") for line in _SUPPERS.strip().splitlines())
-    return [{"name": name, "items": _items(ingredients, ","), "steps": steps} for name, ingredients, steps in rows]
+def supper_parts():
+    out = {}
+    for line in _SUPPER.strip().splitlines():
+        part, name, ingredients, months = line.split("|")
+        out.setdefault(part, []).append({"name": name, "items": _items(ingredients, ","),
+                                         "months": [int(m) for m in months.split(",") if m]})
+    return out
 
 
 def fixed():
@@ -414,6 +454,37 @@ V1_RECIPES = {
 }
 # In Version 3 geänderte Rezepte mit ihrer Prüfsumme aus Version 2.
 V2_RECIPES = {"r40": "f28d270b40"}
+
+
+# Mit Datenversion 6 dazugekommene Artikel und Rezepte.
+V6_ARTICLES = ["salami", "maiswaffeln", "brezeln", "cracker"]
+V6_RECIPES = [f"r{i}" for i in range(44, 61)]
+
+
+# Brotzeiten aus Version 0.3.3. Hat jemand für eine Woche schon eingekauft, bleiben sie dort stehen.
+_V5_SUPPERS = """
+Vollkornbrot mit Gouda, Gurke und Tomaten|vollkornbrot 1, gouda 160, gurke 1, tomaten 250
+Vollkornbrot mit Hummus und Möhrensticks|vollkornbrot 1, aufstrich 1, moehren 500
+Käsetoast aus dem Ofen mit Tomaten|toast 1, reibekaese 200, tomaten 500
+Vollkornbrot mit hartgekochten Eiern, Gurke und Tomaten|vollkornbrot 1, eier 5, gurke 1, tomaten 250
+Wraps mit Hummus, Salat und Paprika|wraps 1, aufstrich 1, salat 1, paprika 2
+Vollkornbrot mit Kräuterquark, Paprika und Gurke|vollkornbrot 1, quark 500, tk_kraeuter 1, paprika 1, gurke 1
+Vollkornbrot mit Aufschnitt, Gurke und Paprika|vollkornbrot 1, aufschnitt 1, gurke 1, paprika 1
+Bohnen-Mais-Salat mit Toast|kidneybohnen 2, mais 1, paprika 2, oel 30, essig 20, toast 1
+Vollkornbrot mit Hirtenkäse und Tomatensalat|vollkornbrot 1, feta 200, tomaten 500, oel 20, essig 10
+Vollkornbrot mit weißem Bohnenaufstrich und Möhrensticks|vollkornbrot 1, weisse_bohnen 2, oel 40, essig 10, moehren 500
+Rührei mit Vollkornbrot und Tomaten|vollkornbrot 1, eier 7, tomaten 500, oel 20
+Toast mit Nussmus und Apfelspalten, dazu Möhren|toast 1, nussmus 0.5, aepfel 600, moehren 300
+Kichererbsensalat mit Gurke und Paprika, dazu Vollkornbrot|vollkornbrot 1, kichererbsen 2, gurke 1, paprika 1, oel 30, essig 20
+Vollkornbrot mit Rote-Linsen-Aufstrich und Gurke|vollkornbrot 1, rote_linsen 200, oel 30, essig 10, gurke 1
+Ei-Sandwich mit Salat und Gurke|toast 1, eier 5, salat 1, gurke 1
+"""
+
+
+def old_suppers(week):
+    rows = [line.split("|") for line in _V5_SUPPERS.strip().splitlines()]
+    start = dt.date.fromisoformat(week).toordinal() // 7 * 7
+    return [{"name": name, "items": _items(items, ",")} for name, items in (rows[(start + i) % len(rows)] for i in range(7))]
 
 
 # Richtpreise aus Version 3. Steht dieser Preis noch da, hat ihn niemand geändert.

@@ -37,6 +37,7 @@ MAP = {
     "feta_lf": ("M052000", 1), "haferdrink": ("C660200", 1), "sojajoghurt": ("H844100", 1), "sojaquark": ("H844100", 1),
     "margarine": ("Q400000", 1), "pflanzensahne": ("H845000", 1), "vegane_scheiben": ("Q590100", 1),
     "veganer_reibekaese": ("Q590100", 1), "veganer_feta": ("Q590100", 1),
+    "knaecke": ("B6A2100", 250), "salami": ("W140000", 1), "maiswaffeln": ("C533100", 110), "brezeln": ("D064000", 250), "cracker": ("D050000", 200),
 }
 folder = Path(sys.argv[1])
 text = (folder / "dist/index.mjs").read_text("utf-8")
