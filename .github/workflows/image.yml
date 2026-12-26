@@ -2,6 +2,8 @@ name: Image bauen
 on:
   push:
     branches: [main]
+    # Nur Änderungen an der App selbst sollen in Unraid als Update erscheinen.
+    paths: [app/**, Dockerfile, .dockerignore, .github/workflows/image.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,10 +33,10 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
-          push: true
+          # Docker-Format statt OCI, damit auch ältere Unraid-Versionen Updates erkennen.
+          outputs: type=image,push=true,oci-mediatypes=false
           pull: true
           platforms: linux/amd64
-          # Ein einfaches Manifest ohne Zusatzdaten, damit auch ältere Unraid-Versionen Updates erkennen.
           provenance: false
           sbom: false
           labels: |
@@ -43,3 +45,9 @@ jobs:
           tags: |
             ${{ steps.v.outputs.image }}:latest
             ${{ steps.v.outputs.image }}:${{ steps.v.outputs.version }}
+      - name: Veröffentlichtes Image ohne Anmeldung installieren
+        run: |
+          docker logout ghcr.io
+          mkdir -p "$RUNNER_TEMP/appdata" "$RUNNER_TEMP/vorlagen"
+          sudo WOCHENPLAN_DIR="$RUNNER_TEMP/appdata/wochenplan" WOCHENPLAN_TEMPLATES="$RUNNER_TEMP/vorlagen/user" bash installieren.sh
+          curl -fsS http://127.0.0.1:8580/api/state | python3 -c 'import json, sys; assert json.load(sys.stdin)["version"] == "${{ steps.v.outputs.version }}"'
