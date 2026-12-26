@@ -8,6 +8,7 @@ NAME=Wochenplan
 IMAGE=${WOCHENPLAN_IMAGE:-ghcr.io/santamuerte/wochenplan-app:latest}
 DIR=${WOCHENPLAN_DIR:-/mnt/user/appdata/wochenplan}
 TEMPLATES=${WOCHENPLAN_TEMPLATES:-/boot/config/plugins/dockerMan/templates-user}
+CACHE=${WOCHENPLAN_CACHE:-/usr/local/emhttp/state/plugins/dynamix.docker.manager/docker.json}
 OLD=$NAME-vorher
 HTTPS_PORT=8443
 ICON=https://raw.githubusercontent.com/SantaMuerte/wochenplan-app/main/app/static/icon.png
@@ -102,6 +103,13 @@ if [ -d "$(dirname "$TEMPLATES")" ]; then
   <Config Name="Zeitzone" Target="TZ" Default="Europe/Berlin" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">Europe/Berlin</Config>
 </Container>
 XML
+fi
+
+# Unraid merkt sich je Container Symbol und Adresse. Ohne diesen Schritt bliebe das alte Fragezeichen stehen.
+if [ -f "$CACHE" ] && command -v php >/dev/null; then
+  php -r '$f = $argv[1]; $d = json_decode(file_get_contents($f), true);
+    if (is_array($d) && isset($d[$argv[2]])) { unset($d[$argv[2]]); file_put_contents($f, json_encode($d, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)); }' \
+    -- "$CACHE" "$NAME" || true
 fi
 
 if [ -n "$SAFE" ]; then
