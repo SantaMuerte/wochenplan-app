@@ -218,11 +218,16 @@ def counting(article, markets, today):
 
 
 def apply(article, markets, today):
-    """Preis des Artikels auf den Mittelwert der Märkte setzen. Ohne Marktpreise bleibt er stehen."""
+    """Preis des Artikels auf den Mittelwert der Märkte setzen. Ohne Marktpreise gilt der Richtwert."""
     quotes = counting(article, markets, today)
     if article["auto"] and quotes:
         mean = statistics.fmean(unit_price(q) for q in quotes.values())
         article["price"] = round(mean * article["pack"], 2)
+    elif article["auto"] and article["guide"]:
+        article["price"] = round(article["guide"] * article["pack"], 2)
+
+
+REFUSED = "Die Seite lässt die automatische Abfrage gerade nicht zu. Die bisherigen Preise gelten weiter."
 
 
 def collect(articles, today, get=fetch):
@@ -239,7 +244,7 @@ def collect(articles, today, get=fetch):
         except PriceError as e:
             errors.append(f"{label}: {e}")
         except urllib.error.HTTPError as e:
-            errors.append(f"{label}: Die Seite antwortet mit Fehler {e.code}.")
+            errors.append(f"{label}: " + (REFUSED if e.code in (401, 403) else f"Die Seite antwortet mit Fehler {e.code}."))
         except (OSError, http.client.HTTPException):
             errors.append(f"{label}: Keine Verbindung.")
         except (KeyError, TypeError, ValueError, AttributeError, ZeroDivisionError) as e:

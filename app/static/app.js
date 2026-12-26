@@ -156,9 +156,10 @@ function toast(text) {
 // ---------- Was jemand nicht verträgt, wird in gemeinsamen Gerichten ersetzt (wie cooked() in planner.py) ----------
 function cooked(i) {
   const a = state.articles[i.a], milk = a?.milk, has = (x) => state.avoided.includes(x);
-  const to = (s) => s && state.articles[s.a] ? { a: s.a, n: i.n * s.ratio, from: i.a } : null;
-  if (has("milcheiweiss") && ["kuh", "laktosefrei"].includes(milk)) return to(a.swap);
-  if (has("laktose") && milk === "kuh") return to(a.swap_lf) || to(a.swap);
+  // Ein Ersatz zählt nur, wenn er nicht selbst enthält, was er ersetzen soll.
+  const to = (s, ...unfit) => s && state.articles[s.a] && !unfit.includes(state.articles[s.a].milk) ? { a: s.a, n: i.n * s.ratio, from: i.a } : null;
+  if (has("milcheiweiss") && ["kuh", "laktosefrei"].includes(milk)) return to(a.swap, "kuh", "laktosefrei");
+  if (has("laktose") && milk === "kuh") return to(a.swap_lf, "kuh") || to(a.swap, "kuh", "laktosefrei");
   return { a: i.a, n: i.n };
 }
 const gone = (i) => { const c = cooked(i); return !c || state.dislikes.includes(i.a) || state.dislikes.includes(c.a); };
@@ -200,6 +201,7 @@ const pages = {
         <span class="wd">${DAYS[i].slice(0, 2)}<small>${short(date)}</small></span>
         <span><span class="dish">${r ? esc(r.name) : here ? "Kein Gericht geplant" : "Abends niemand da"}</span>
         ${here && here !== all ? `<span class="badge">für ${here}</span>` : ""}
+        ${r?.items.some((x) => !x.opt && !cooked(x)) ? `<span class="soft"><b>Nicht für alle verträglich</b>, für eine Zutat fehlt der Ersatz</span>` : ""}
         ${without.length ? `<span class="soft">Ohne ${esc(without.join(", "))}</span>` : ""}
         <span class="soft">Mittags: ${esc(v.lunches[i])}${v.people.noon[i] && v.people.noon[i] !== all ? ` (für ${v.people.noon[i]})` : ""}</span></span></button>`;
     }).join("");
@@ -347,7 +349,7 @@ function recipeBody(r, at) {
       const use = cooked(i), b = state.articles[use?.a] || a, skip = i.opt && gone(i);
       const text = `${amount((use?.n ?? i.n) * factor, b.unit)} ${esc(b.name)}`;
       if (skip) return `<li><s>${text}</s> weglassen</li>`;
-      return `<li>${text}${use ? use.from ? ` <span class="soft">statt ${esc(a.name)}</span>` : "" : " <b>wird nicht vertragen, Ersatz fehlt</b>"}</li>`;
+      return `<li>${text}${use ? use.from ? ` <span class="soft">statt ${esc(a.name)}</span>` : "" : " <b>wird nicht vertragen, Ersatz fehlt</b>"}${use && state.avoided.length && b.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>`;
     }).join("")}</ul></div>
     ${r.items.some((i) => cooked(i)?.from) ? `<p class="soft">In der Zubereitung sind mit Milch, Butter, Sahne, Quark und Käse die Ersatzprodukte aus der Liste gemeint.</p>` : ""}
     ${r.steps ? `<h3>Zubereitung</h3><p>${steps}</p>` : ""}
@@ -551,7 +553,7 @@ const actions = {
     <button class="btn main" data-do="article">Neuer Artikel</button>${state.categories.map((c) => { const l = Object.values(state.articles).filter((a) => a.cat === c).sort((a, b) => a.name.localeCompare(b.name, "de"));
       return l.length ? `<h3>${esc(c)}</h3><div class="card">${l.map((a) => `<button class="link" data-do="article" data-id="${esc(a.id)}"><span>${esc(a.name)}<span class="soft">${num(a.pack)} ${a.unit === "Stk" ? "Stück" : a.unit}${a.staple ? ", Grundzutat" : ""}${a.stock ? ", im Vorrat" : ""}, ${priceSource(a)}</span></span><span>${euro(a.price)}</span></button>`).join("")}</div>` : ""; }).join("")}`),
   article: (b) => {
-    const a = state.articles[b.dataset.id] || { id: "", name: "", unit: "Stk", pack: 1, price: 0, cat: state.categories[0] };
+    const a = state.articles[b.dataset.id] || { id: "", name: "", unit: "Stk", pack: 1, price: 0, cat: state.categories[0], milk: "pruefen" };
     form = { id: a.id };
     open(a.id ? a.name : "Neuer Artikel", `<form data-form="article">${field("Name", "name", a.name, "required maxlength=120")}
       <div class="two">${field("Packungsgröße", "pack", num(a.pack), "inputmode=decimal required")}<label class="field"><span>Einheit</span><select name="unit">${options({ Stk: "Stück", g: "Gramm", ml: "Milliliter" }, a.unit)}</select></label></div>
@@ -560,7 +562,7 @@ const actions = {
       <button type="button" class="btn" data-do="article-prices" data-id="${esc(a.id)}">Preise je Markt ansehen und eintragen</button>` : ""}
       <label class="check"><input type="checkbox" name="stock" ${a.stock ? "checked" : ""}> Haben wir im Vorrat</label>
       <label class="check"><input type="checkbox" name="staple" ${a.staple ? "checked" : ""}> Grundzutat, eine Packung hält mehrere Wochen</label>
-      <details><summary class="soft">Milch und Ersatz</summary><div class="two"><label class="field"><span>Enthält</span><select name="milk">${options({ "": "keine Milch", pruefen: "vielleicht Milch, prüfen", laktosefrei: "Kuhmilch, laktosefrei", kuh: "Kuhmilch mit Laktose" }, a.milk || "")}</select></label>
+      <details ${a.id ? "" : "open"}><summary class="soft">Milch und Ersatz</summary><div class="two"><label class="field"><span>Enthält</span><select name="milk">${options({ "": "keine Milch", pruefen: "vielleicht Milch, prüfen", laktosefrei: "Kuhmilch, laktosefrei", kuh: "Kuhmilch mit Laktose" }, a.milk || "")}</select></label>
       <label class="field"><span>Pflanzlicher Ersatz</span><select name="swap">${options({ "": "keiner", ...Object.fromEntries(Object.values(state.articles).filter((x) => x.id !== a.id && !["kuh", "laktosefrei"].includes(x.milk)).sort((x, y) => x.name.localeCompare(y.name, "de")).map((x) => [" " + x.id, x.name])) }, a.swap ? " " + a.swap.a : "")}</select></label></div></details>
       <details><summary class="soft">Nährwerte je 100 g</summary><div class="two">${["Gramm je Stück, bei g und ml 1", "Kalorien (kcal)", "Eiweiß (g)", "Kohlenhydrate (g)", "Fett (g)", "Ballaststoffe (g)"].map((label, i) => field(label, "n" + i, a.nutri ? num(a.nutri[i]) : i || a.unit === "Stk" ? "" : 1, "inputmode=decimal")).join("")}</div></details>${save}
       ${a.id ? `<button type="button" class="btn bad" data-do="article-del" data-id="${esc(a.id)}">Artikel löschen</button>` : ""}</form>`);
@@ -661,7 +663,11 @@ const submits = {
 
 // ---------- Ereignisse ----------
 document.addEventListener("click", (e) => {
-  if (e.target === sheet) return sheet.close();
+  if (e.target === sheet) {
+    // Nur ein Tipp neben den Dialog schließt ihn, nicht einer auf seinen leeren Rand.
+    const box = sheet.getBoundingClientRect(), inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+    return inside ? undefined : sheet.close();
+  }
   const t = e.target.closest("[data-tab]");
   if (t) { tab = t.dataset.tab; keep("tab", tab); render(); scrollTo(0, 0); view.focus({ preventScroll: true }); return; }
   const b = e.target.closest("[data-do]");

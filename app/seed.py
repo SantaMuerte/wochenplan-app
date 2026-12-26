@@ -241,6 +241,9 @@ LUNCHES = [
     ("Rührei mit Vollkornbrot und Tomaten", ["eier", "vollkornbrot", "tomaten"]),
     ("Käsebrote mit Möhren und Apfelspalten", ["vollkornbrot", "gouda", "moehren", "aepfel"]),
     ("Quark mit Haferflocken, Apfel und Banane", ["quark", "haferflocken", "aepfel", "bananen"]),
+    ("Knäckebrot mit Hummus und Paprikastreifen", ["knaecke", "aufstrich", "paprika"]),
+    ("Omelett mit Tomaten und Toast", ["eier", "tomaten", "toast"]),
+    ("Vollkornbrot mit Nussmus, Banane und Möhrensticks", ["vollkornbrot", "nussmus", "bananen", "moehren"]),
 ]
 
 # Pausenbox und Snack für Schulkinder

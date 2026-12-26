@@ -149,7 +149,10 @@ class Store:
                         old["quotes"] = article["quotes"]
                 old.update({k: article[k] for k in ("guide", "milk", "swap", "swap_lf")})
         for article in data["articles"].values():
-            for key, value in {"auto": False, "quotes": {}, "guide": 0, "milk": "", "swap": None, "swap_lf": None}.items():
+            # Bei eigenen Artikeln weiß die App nicht, ob Milch drin ist, außer bei Obst und Gemüse.
+            milk = "" if article["cat"] == seed.CATEGORIES[0] else "pruefen"
+            for key, value in {"auto": False, "quotes": {}, "guide": article["price"] / article["pack"],
+                               "milk": milk, "swap": None, "swap_lf": None}.items():
                 article.setdefault(key, value)
         data["version"] = 4
 
@@ -428,10 +431,12 @@ class App:
             tried, last = (dt.datetime.fromisoformat(state[k]) if state.get(k) else None for k in ("tried", "last"))
             if tried and now - tried < dt.timedelta(hours=CHECK_RETRY_HOURS):
                 return
-            if last and not state.get("errors") and now - last < dt.timedelta(days=CHECK_DAYS):
+            # Lehnt eine Quelle die Abfrage ab, fragt die App erst zum nächsten Wochentermin wieder.
+            open_errors = [e for e in state.get("errors") or [] if preise.REFUSED not in e]
+            if last and not open_errors and now - last < dt.timedelta(days=CHECK_DAYS):
                 return
             # Fehlt nur eine Quelle, reicht ein Versuch am Tag.
-            if last and state.get("errors") and now - last < dt.timedelta(days=1):
+            if last and open_errors and now - last < dt.timedelta(days=1):
                 return
         self.check_prices()
 
@@ -704,7 +709,7 @@ class App:
             raise Problem("Diesen Artikel gibt es nicht mehr.")
         if body.get("unit") not in ("g", "ml", "Stk") or body.get("cat") not in seed.CATEGORIES:
             raise Problem("Bitte Einheit und Abteilung auswählen.")
-        old = old or {"auto": False, "quotes": {}, "guide": 0, "milk": "", "swap": None, "swap_lf": None}
+        old = old or {"auto": False, "quotes": {}, "guide": 0, "milk": "pruefen", "swap": None, "swap_lf": None}
         milk, swap = body.get("milk", old["milk"]), old["swap"]
         if milk not in MILK:
             raise Problem("Bitte bei Milch eine Angabe aus der Liste wählen.")
@@ -718,17 +723,26 @@ class App:
                 swap = None
             elif not swap or swap["a"] != target:
                 swap = {"a": target, "ratio": self.ratio(body["unit"], self.data["articles"][target])}
-        same = old["quotes"] if old.get("unit") == body["unit"] else {}
+        kept, swap_lf = old.get("unit") == body["unit"], old["swap_lf"]
+        same = old["quotes"] if kept else {}
+        pack, price = number(body.get("pack"), "Packungsgröße", 0.01, 100000), number(body.get("price"), "Preis", 0, 1000)
+        if not kept:  # Die Mengen des Ersatzes gelten je Einheit
+            swap, swap_lf = (s and s["a"] in self.data["articles"] and
+                             {"a": s["a"], "ratio": self.ratio(body["unit"], self.data["articles"][s["a"]])} or None
+                             for s in (swap, swap_lf))
         aid = aid or "a" + uuid.uuid4().hex[:8]
         self.data["articles"][aid] = {
             "auto": bool(body.get("auto", False)), "quotes": same,
-            "guide": old["guide"] if old.get("unit") == body["unit"] else 0, "milk": milk, "swap": swap,
-            "swap_lf": old["swap_lf"],
+            "guide": kept and old["guide"] or price / pack, "milk": milk, "swap": swap, "swap_lf": swap_lf,
             "id": aid, "name": words(body.get("name"), "Der Name"), "unit": body["unit"],
-            "pack": number(body.get("pack"), "Packungsgröße", 0.01, 100000),
-            "price": number(body.get("price"), "Preis", 0, 1000),
+            "pack": pack, "price": price,
             "cat": body["cat"], "stock": bool(body.get("stock")), "staple": bool(body.get("staple")),
             "nutri": self.nutri(body.get("nutri"), body["unit"])}
+        if not kept:
+            for other in self.data["articles"].values():
+                for key in ("swap", "swap_lf"):
+                    if other[key] and other[key]["a"] == aid:
+                        other[key] = {"a": aid, "ratio": self.ratio(other["unit"], self.data["articles"][aid])}
         self.reprice()
         result = self.adapt()
         return {**self.state(), "saved": aid, **result}

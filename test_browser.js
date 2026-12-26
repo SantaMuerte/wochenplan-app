@@ -111,6 +111,12 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
     await page.fill("[name=price]", "7"); assert.equal(await page.locator("[name=auto]").isChecked(), false);
     await page.locator("[data-form=article] .btn.main").click(); await page.waitForSelector("dialog h3"); assert.equal((await chicken()).price, 7);
     await page.click("[data-do=close]");
+    // Ein Tipp auf den leeren Rand schließt den Dialog nicht, einer daneben schon. Neue Artikel gelten nicht still als milchfrei.
+    await page.click("[data-do=articles]"); await page.locator("dialog [data-do=article]").first().click();
+    assert.equal(await page.inputValue("[name=milk]"), "pruefen"); assert.ok(await page.locator("[name=milk]").isVisible());
+    const box = await page.locator("dialog").boundingBox();
+    await page.mouse.click(box.x + 6, box.y + 200); assert.ok(await page.locator("dialog").evaluate((d) => d.open));
+    await page.mouse.click(box.x + 100, box.y - 10); assert.ok(!await page.locator("dialog").evaluate((d) => d.open));
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 700 });
       for (const what of ["prices", "members"]) {

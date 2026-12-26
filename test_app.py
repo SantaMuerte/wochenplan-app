@@ -1,4 +1,4 @@
-import datetime as dt, json, random, sys, tempfile, unittest
+import datetime as dt, json, random, sys, tempfile, unittest, urllib.error
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "app"))
 import app, mailer, planner
@@ -206,7 +206,40 @@ class T(unittest.TestCase):
         for m in rows: m.pop("avoid")  # Handy mit alter Oberfläche
         self.assertEqual(self.app.act("members", {"members": rows})["avoided"], ["laktose", "milcheiweiss"])
 
+    def test_shared_lunch_ideas_without_milk(self):
+        self.d["avoid"] = ["milcheiweiss"]; a = self.d["articles"]
+        text = {t for k in range(4) for t in planner._ideas(self.d, app.seed.LUNCHES, (dt.date(2027, 1, 4) + dt.timedelta(weeks=k)).isoformat(), 7, shared=True)}
+        self.assertGreaterEqual(len(text), 5)
+        for t, parts in app.seed.LUNCHES: self.assertEqual(t in text, not any(a[p]["milk"] in ("kuh", "laktosefrei") for p in parts), t)
+
+    def test_unknown_or_unfit_milk_is_flagged(self):
+        self.d["avoid"] = ["milcheiweiss"]; a = self.d["articles"]
+        own = self.app.act("article", {"name": "Frischkäse", "unit": "g", "pack": 200, "price": 1, "cat": a["milch"]["cat"]})["saved"]
+        self.assertEqual(a[own]["milk"], "pruefen")
+        self.app.act("article", dict(a["haferdrink"], milk="kuh", swap="", nutri=[])); self.assertIsNone(planner.cooked(self.d, {"a": "milch", "n": 1}))
+        self.d["avoid"] = ["laktose"]; rows = planner.shopping(self.d, [""] * 7, planner.portions(self.d, "2027-01-04"))["main"]
+        self.assertTrue(next(r for r in rows if r["a"] == "aufschnitt")["check"])
+
+    def test_unit_change_keeps_substitute_amount(self):
+        a = self.d["articles"]; c = a["kaesescheiben"]; self.assertEqual(c["swap"]["ratio"], 200)
+        self.app.act("article", dict(c, unit="g", pack=200, swap=c["swap"]["a"], nutri=[])); self.assertEqual(a["kaesescheiben"]["swap"]["ratio"], 1)
+        self.app.act("article", dict(a["haferdrink"], unit="Stk", pack=1, swap="", nutri=[])); self.assertEqual(a["milch"]["swap"]["ratio"], 1 / 200)
+
     # ---------- Preise ----------
+
+    def test_deleted_price_falls_back(self):
+        a = self.d["articles"]["obst"]; before = a["price"]
+        put = lambda p: self.app.act("prices/article", {"id": "obst", "quotes": {"aldi": {"price": p, "pack": "1000"}}})
+        put("25"); self.assertEqual(a["price"], 25); put(""); self.assertEqual(a["price"], before)
+
+    def test_refused_source_waits_a_week(self):
+        def get(url, query):
+            if "aldi" in url: raise urllib.error.HTTPError(url, 403, "nein", {}, None)
+            return self.answer()(url, query)
+        gouda = self.d["articles"]["gouda"]["quotes"]["aldi"]; self.app.check_prices(get); st = self.d["price_state"]
+        self.assertIn("bisherigen Preise", st["errors"][0]); self.assertEqual(self.d["articles"]["gouda"]["quotes"]["aldi"], gouda)
+        runs, last = [], dt.datetime.fromisoformat(st["last"]); self.app.check_prices = lambda: runs.append(1)
+        self.app.price_tick(last + dt.timedelta(days=2)); self.assertEqual(runs, []); self.app.price_tick(last + dt.timedelta(days=8)); self.assertEqual(runs, [1])
 
     ALDI = [("Hähnchen-Schenkel mit Rückenstück XXL 2 kg", "2 kg", 849, None), ("Hähnchen-Schenkel mit Rückenstück 1,1 kg", "1,1 kg", 529, None),
             ("BBQ Hähnchen Schenkelsteaks 500 g", "500 g", 399, None), ("Lasagneblätter 500 g", "500 g", 99, "1,19\xa0€"),

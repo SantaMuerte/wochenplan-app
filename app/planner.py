@@ -46,8 +46,11 @@ def cooked(data, item, avoid=None):
 
 
 def replacement(data, article, kind):
+    """Der Ersatz, falls es ihn gibt und er nicht selbst enthält, was er ersetzen soll."""
     swap = article.get(kind)
-    return swap if swap and swap["a"] in data["articles"] else None
+    target = data["articles"].get(swap["a"]) if swap else None
+    unfit = ("kuh", "laktosefrei") if kind == "swap" else ("kuh",)
+    return swap if target and target.get("milk") not in unfit else None
 
 
 def skipped(data, item, avoid=None):
@@ -162,7 +165,7 @@ def shopping(data, days, factors, extra_items=()):
     """Einkaufsliste mit auf ganze Packungen aufgerundeten Mengen."""
     articles = data["articles"]
     need, mid, sources = needed(data, days, factors)
-    careful = "milcheiweiss" in avoided(data)
+    careful = bool(avoided(data))
 
     def check(article):
         return careful and article.get("milk") == "pruefen"
@@ -276,9 +279,13 @@ def balance(data, days, factors):
     ]
 
 
-def _ideas(data, ideas, week, count):
-    """Ideen ohne ungeliebte Zutaten, jede Woche ab einer anderen Stelle."""
-    good = [text for text, parts in ideas if not set(parts) & set(data["dislikes"])]
+def _ideas(data, ideas, week, count, shared=False):
+    """Ideen ohne ungeliebte Zutaten, jede Woche ab einer anderen Stelle. shared: Es essen alle dasselbe,
+    deshalb fallen bei Kuhmilcheiweiß-Unverträglichkeit Ideen mit Milchprodukten weg."""
+    out = set(data["dislikes"])
+    if shared and "milcheiweiss" in avoided(data):
+        out |= {aid for aid, a in data["articles"].items() if a.get("milk") in ("kuh", "laktosefrei")}
+    good = [text for text, parts in ideas if not set(parts) & out]
     start = dt.date.fromisoformat(week).toordinal() // 7 * count
     return [good[(start + i) % len(good)] for i in range(count)] if good else []
 
@@ -289,7 +296,7 @@ def lunches(data, week):
     before = data["plans"].get((monday - dt.timedelta(days=7)).isoformat())
     evenings = [before["days"][6] if before else ""] + data["plans"][week]["days"][:6]
     here = portions(data, week)["noon_people"]
-    ideas, out = _ideas(data, LUNCHES, week, 7), []
+    ideas, out = _ideas(data, LUNCHES, week, 7, shared=True), []
     for index, rid in enumerate(evenings):
         recipe = data["recipes"].get(rid)
         if not here[index]:
