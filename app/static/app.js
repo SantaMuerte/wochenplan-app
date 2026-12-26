@@ -2,6 +2,7 @@
 const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 const KINDS = { veg: "Vegetarisch", fleisch: "Mit Fleisch", fisch: "Fisch", suess: "Süß" };
 const AVOID = { laktose: "keine Laktose", milcheiweiss: "kein Kuhmilcheiweiß" };
+const WARM = { noon: "Mittags", evening: "Abends" };
 const SIZES = { erwachsen: "Erwachsen", schulkind: "Schulkind", kleinkind: "Kleinkind" };
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const $ = (s, root = document) => root.querySelector(s);
@@ -164,6 +165,10 @@ function cooked(i) {
 }
 const gone = (i) => { const c = cooked(i); return !c || state.dislikes.includes(i.a) || state.dislikes.includes(c.a); };
 
+// Wann es warm gibt: aus der gespeicherten Woche, ältere kennen nur abends.
+const warmAt = (v) => v?.warm || state.settings.warm || "evening";
+const otherMeal = (meal) => meal === "noon" ? "evening" : "noon";
+
 // ---------- Seiten ----------
 const short = (x) => x.toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
 function header(title) {
@@ -193,17 +198,17 @@ const pages = {
     const v = views[week];
     if (!v) return header("Woche") + `<p class="empty">Diese Woche ist auf dem Gerät noch nicht gespeichert.</p>`;
     if (!v.plan) return header("Woche") + noPlan();
-    const all = state.members.length, auto = state.auto_state;
+    const all = state.members.length, auto = state.auto_state, warm = warmAt(v), second = otherMeal(warm);
     const days = v.plan.days.map((id, i) => {
-      const r = state.recipes[id], here = v.people.evening[i], date = dateOf(week, i);
+      const r = state.recipes[id], here = v.people[warm][i], date = dateOf(week, i);
       const without = r ? r.items.filter((x) => x.opt && gone(x)).map((x) => state.articles[x.a]?.name) : [];
       return `<button class="day ${iso(date) === today() ? "today" : ""}" data-do="day" data-i="${i}">
         <span class="wd">${DAYS[i].slice(0, 2)}<small>${short(date)}</small></span>
-        <span><span class="dish">${r ? esc(r.name) : here ? "Kein Gericht geplant" : "Abends niemand da"}</span>
+        <span><span class="dish">${r ? esc(r.name) : here ? "Kein Gericht geplant" : `${WARM[warm]} niemand da`}</span>
         ${here && here !== all ? `<span class="badge">für ${here}</span>` : ""}
         ${r?.items.some((x) => !x.opt && !cooked(x)) ? `<span class="soft"><b>Nicht für alle verträglich</b>, für eine Zutat fehlt der Ersatz</span>` : ""}
         ${without.length ? `<span class="soft">Ohne ${esc(without.join(", "))}</span>` : ""}
-        <span class="soft">Mittags: ${esc(v.lunches[i])}${v.people.noon[i] && v.people.noon[i] !== all ? ` (für ${v.people.noon[i]})` : ""}</span></span></button>`;
+        <span class="soft">${WARM[second]}: ${esc(v.lunches[i])}${v.people[second][i] && v.people[second][i] !== all ? ` (für ${v.people[second][i]})` : ""}</span></span></button>`;
     }).join("");
     return `${header("Woche")}
       ${auto.error ? `<p class="net off">Der Mailversand hat nicht geklappt: ${esc(auto.error)}</p>` : ""}
@@ -274,6 +279,7 @@ const pages = {
       ${link("members", "Haushalt und Unverträglichkeiten", [state.members.map((m) => m.name).join(", "), ...state.avoided.map((x) => AVOID[x])].join(", "))}</div>
       <h2>Planung</h2><div class="card">
       ${link("rules", "Budget und Regeln", `${euro(budget)} pro Woche, höchstens ${state.settings.max_meat}× Fleisch, ${state.settings.fish}× Fisch`)}
+      ${link("warm", "Warme Hauptmahlzeit", state.settings.warm === "noon" ? "Mittags, abends gibt es Brotzeit" : "Abends, mittags gibt es Reste")}
       ${link("auto", "Automatisch planen", auto.on ? `Jeden ${DAYS[auto.weekday]} um ${auto.time} Uhr` : "Aus")}
       ${link("mail", "Mailversand", mail.on ? `An ${mail.to.join(", ")}` : "Noch nicht eingerichtet")}
       ${link("offline-help", "Offline im Laden", isSecureContext ? "Auf diesem Gerät möglich" : "Noch nicht eingerichtet")}</div>
@@ -325,36 +331,45 @@ const options = (map, chosen) => Object.entries(map).map(([k, v]) => `<option va
 const save = `<div class="row"><button class="btn main">Speichern</button></div>`;
 const values = (f) => Object.fromEntries(new FormData(f));
 
-function nutritionTable(r) {
-  const n = state.nutrition?.[r.id];
+function nutritionTable(n, title) {
   if (!n) return "";
   const show = (x, i, w) => i ? Math.round(x * w) : Math.round(x * w / 10) * 10;
-  return `<h3>Nährwerte pro Portion am Abend</h3>
+  return `<h3>${title}</h3>
     <div class="card"><table class="nutri"><tr><th></th>${Object.values(SIZES).map((s) => `<th>${s}</th>`).join("")}</tr>
     ${["Energie", "Eiweiß", "Kohlenhydrate", "Fett", "Ballaststoffe"].map((name, i) => `<tr><th>${name} <small>${i ? "g" : "kcal"}</small></th>${Object.keys(SIZES).map((k) => `<td>${show(n.adult[i], i, state.portions[k])}</td>`).join("")}</tr>`).join("")}</table></div>
     <p class="soft">Richtwerte, berechnet aus den rohen Zutaten. ${n.missing.length ? `Ohne ${esc(n.missing.join(", "))}, dafür fehlen Werte.` : "Je nach Marke und Portion weicht das ab."}</p>`;
 }
 const people = (n) => n === 1 ? "eine Person" : `${n} Personen`;
-// at: {factor, evening, rest} rechnet die Mengen auf die Esser eines Tages um, ohne at gelten sie für alle.
+const ingredient = (i, factor) => {
+  const a = state.articles[i.a]; if (!a) return "";
+  const use = cooked(i), b = state.articles[use?.a] || a, skip = i.opt && gone(i);
+  const text = `${amount((use?.n ?? i.n) * factor, b.unit)} ${esc(b.name)}`;
+  if (skip) return `<li><s>${text}</s> weglassen</li>`;
+  return `<li>${text}${use ? use.from ? ` <span class="soft">statt ${esc(a.name)}</span>` : "" : " <b>wird nicht vertragen, Ersatz fehlt</b>"}${use && state.avoided.length && b.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>`;
+};
+function supperBody(s, factor, count) {
+  return `<h2>Abends: ${esc(s.name)}</h2><h3>Zutaten für ${people(count)}</h3>
+    <div class="card"><ul class="plain">${s.items.map((i) => ingredient(i, factor)).join("")}</ul></div>
+    ${s.steps ? `<p>${esc(s.steps)}</p>` : ""}
+    <p class="soft">Für die Kleinsten Rohkost fein reiben oder dünsten und Brot in Streifen schneiden.</p>
+    ${nutritionTable(s.nutrition, "Nährwerte pro Portion Brotzeit")}`;
+}
+// at: {factor, people, rest} rechnet die Mengen auf die Esser eines Tages um, ohne at gelten sie für alle.
 function recipeBody(r, at) {
   const home = state.members.reduce((sum, m) => sum + (state.portions[m.kind] || 1), 0) / 4.2; // Rezepte gelten für 4,2 Portionen
-  const factor = at?.factor || home, sweet = r.kind === "suess";
+  const sweet = r.kind === "suess", noon = (at?.warm || state.settings.warm) === "noon";
+  // Mittags gibt es keine Reste, deshalb reichen zwei Drittel. Süße Gerichte sind immer ohne Reste gerechnet.
+  const factor = at?.factor || home * (noon && !sweet ? 2 / 3 : 1);
   const steps = esc(r.steps).replace(/\{(\d+(?:[.,]\d+)?) (g|ml)\}/g, (_, n, unit) => amount(parseFloat(n.replace(",", ".")) * factor, unit));
-  const who = at?.factor ? `Zutaten für ${people(at.evening)} am Abend${sweet || !at.rest ? "" : ` und Reste für ${at.rest === 1 ? "eine" : at.rest} am nächsten Mittag`}`
-    : `Zutaten, wenn alle da sind${sweet ? "" : ", samt Resten für mittags"}`;
+  const who = at?.factor ? `Zutaten für ${people(at.people)} am ${noon ? "Mittag" : "Abend"}${sweet || !at.rest ? "" : ` und Reste für ${at.rest === 1 ? "eine" : at.rest} am nächsten Mittag`}`
+    : `Zutaten, wenn alle da sind${sweet || noon ? "" : ", samt Resten für mittags"}`;
   return `<p class="soft">${KINDS[r.kind]}, ${r.minutes} Minuten${r.months.length ? `, Saison: ${r.months.map((m) => MONTHS[m - 1]).join(", ")}` : ""}</p>
     <h3>${who}</h3>
-    <div class="card"><ul class="plain">${r.items.map((i) => {
-      const a = state.articles[i.a]; if (!a) return "";
-      const use = cooked(i), b = state.articles[use?.a] || a, skip = i.opt && gone(i);
-      const text = `${amount((use?.n ?? i.n) * factor, b.unit)} ${esc(b.name)}`;
-      if (skip) return `<li><s>${text}</s> weglassen</li>`;
-      return `<li>${text}${use ? use.from ? ` <span class="soft">statt ${esc(a.name)}</span>` : "" : " <b>wird nicht vertragen, Ersatz fehlt</b>"}${use && state.avoided.length && b.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>`;
-    }).join("")}</ul></div>
+    <div class="card"><ul class="plain">${r.items.map((i) => ingredient(i, factor)).join("")}</ul></div>
     ${r.items.some((i) => cooked(i)?.from) ? `<p class="soft">In der Zubereitung sind mit Milch, Butter, Sahne, Quark und Käse die Ersatzprodukte aus der Liste gemeint.</p>` : ""}
     ${r.steps ? `<h3>Zubereitung</h3><p>${steps}</p>` : ""}
     ${r.hint ? `<h3>Für die Kleinsten</h3><p>${esc(r.hint)}</p>` : ""}
-    ${nutritionTable(r)}`;
+    ${nutritionTable(state.nutrition?.[r.id], `Nährwerte pro Portion am ${noon ? "Mittag" : "Abend"}`)}`;
 }
 
 function drawWho() {
@@ -445,10 +460,11 @@ const actions = {
   },
   day: (b) => {
     const i = Number(b.dataset.i), id = views[week].plan.days[i], r = state.recipes[id];
-    const v = views[week], factors = v.factors?.[r?.kind === "suess" ? "evening" : "with_rest"];
+    const v = views[week], factors = v.factors?.[r?.kind === "suess" ? "full" : "with_rest"], supper = v.suppers?.[i];
     form = { day: i };
     open(r ? r.name : DAYS[i], `<div class="row"><button class="btn main" data-do="day-swap">Anderes Gericht</button><button class="btn" data-do="day-pick">Selbst aussuchen</button></div>
-      ${r ? recipeBody(r, factors && { factor: factors[i], evening: v.people.evening[i], rest: v.people.rest[i] }) : ""}
+      ${r ? recipeBody(r, factors && { factor: factors[i], people: v.people[warmAt(v)][i], warm: warmAt(v), rest: v.people.rest[i] }) : ""}
+      ${supper && v.factors.supper[i] ? supperBody(supper, v.factors.supper[i], v.people.evening[i]) : ""}
       <label class="field"><span>Mit einem anderen Tag tauschen</span><select data-move><option value="">${DAYS[i]}</option>${DAYS.map((d, k) => k === i ? "" : `<option value="${k}">${d}</option>`).join("")}</select></label>
       ${r ? `<div class="row"><button class="btn" data-do="day-none">Nicht kochen</button><button class="btn bad" data-do="taste" data-id="${esc(id)}" data-on="">Schmeckt uns nicht</button></div>` : ""}`);
   },
@@ -465,7 +481,7 @@ const actions = {
   },
   "drop-extra": (b) => planCall("plan/extra", { remove: b.dataset.id }),
 
-  who: () => { form = { table: structuredClone(views[week].presence), meal: "evening" }; drawWho(); },
+  who: () => { form = { table: structuredClone(views[week].presence), meal: warmAt(views[week]) }; drawWho(); },
   "who-meal": (b) => { form.meal = b.dataset.m; drawWho(); },
   "who-cell": (b) => {
     const t = form.table[form.meal], i = b.dataset.i, id = b.dataset.id;
@@ -498,7 +514,7 @@ const actions = {
     open(r.id ? "Rezept bearbeiten" : "Neues Rezept", `<form data-form="recipe">${field("Name", "name", r.name, "required maxlength=120")}
       <div class="two"><label class="field"><span>Art</span><select name="kind">${options(KINDS, r.kind)}</select></label>${field("Minuten", "minutes", r.minutes, "inputmode=numeric required")}</div>
       ${field("Beilage (für die Abwechslung, z. B. nudeln)", "side", r.side, "maxlength=40")}
-      <h3>Zutaten für 4,2 Erwachsenenportionen, mit Resten für mittags</h3>${rowsHtml("recipe")}
+      <h3>Zutaten für 4,2 Erwachsenenportionen, mit Resten für eine zweite Mahlzeit</h3>${state.settings.warm === "noon" ? `<p class="soft">Weil es bei euch mittags warm gibt, plant die App ohne Reste und nimmt zwei Drittel davon, bei süßen Gerichten alles.</p>` : ""}${rowsHtml("recipe")}
       <label class="field"><span>Zubereitung (Mengen wie {800 g} oder {500 ml} rechnen sich um)</span><textarea name="steps">${esc(r.steps)}</textarea></label>
       ${field("Hinweis für die Kleinsten", "hint", r.hint)}${save}
       ${r.id ? `<button type="button" class="btn bad" data-do="recipe-del" data-id="${esc(r.id)}">Rezept löschen</button>` : ""}</form>`);
@@ -530,6 +546,10 @@ const actions = {
   rules: () => { const s = state.settings; open("Budget und Regeln", `<form data-form="rules">${field("Budget pro Woche in €, samt fester Posten", "budget", num(s.budget), "inputmode=decimal required")}
     <div class="two">${field("Fleisch, höchstens pro Woche", "max_meat", s.max_meat, "inputmode=numeric required")}${field("Fisch pro Woche", "fish", s.fish, "inputmode=numeric required")}</div>
     <p class="soft">Außerdem achtet die App auf mindestens zwei Gerichte mit Hülsenfrüchten, höchstens ein süßes Hauptgericht und höchstens ein Fertigprodukt pro Woche.</p>${save}</form>`); },
+  warm: () => open("Warme Hauptmahlzeit", `<form data-form="warm">
+    <label class="check"><input type="radio" name="warm" value="noon" ${state.settings.warm === "noon" ? "checked" : ""}> <span>Mittags<span class="soft"><br>Gekocht wird für den Mittag, abends gibt es eine wechselnde Brotzeit.</span></span></label>
+    <label class="check"><input type="radio" name="warm" value="evening" ${state.settings.warm === "noon" ? "" : "checked"}> <span>Abends<span class="soft"><br>Gekocht wird für den Abend, die Reste gibt es am nächsten Mittag.</span></span></label>
+    <p class="soft">Die geplanten Gerichte bleiben an ihren Tagen. Mengen, Einkaufsliste und Preise rechnen sich um.</p>${save}</form>`),
   auto: () => { const a = state.settings.auto; open("Automatisch planen", `<form data-form="auto"><label class="check"><input type="checkbox" name="on" ${a.on ? "checked" : ""}> Jede Woche automatisch planen</label>
     <div class="two"><label class="field"><span>Tag</span><select name="weekday">${options(Object.fromEntries(DAYS.map((d, i) => [i, d])), a.weekday)}</select></label>${field("Uhrzeit", "time", a.time, "type=time required")}</div>
     <p class="soft">Geplant wird die Woche ab dem nächsten Montag. Einen Plan, den du schon angelegt oder geändert hast, lässt die Automatik stehen. Ist der Mailversand an, geht der Plan danach raus.</p>${save}</form>`); },
@@ -650,6 +670,7 @@ const submits = {
     if (await saveState("prices/article", { id: form.id, quotes }, "Gespeichert. Der Mittelwert ist neu berechnet.")) { form = { prices: true }; drawPrices(); }
   },
   rules: async (f) => { if (await saveState("settings", settingsBody((s) => Object.assign(s, values(f))), "Gespeichert.")) sheet.close(); },
+  warm: async (f) => { if (await saveState("warm", values(f), "Gespeichert. Mengen und Preise sind angepasst.")) sheet.close(); },
   auto: async (f) => { if (await saveState("settings", settingsBody((s) => { s.auto = { ...values(f), on: f.on.checked }; }), "Gespeichert.")) sheet.close(); },
   mail: async (f, button) => {
     const body = settingsBody((s) => { s.mail = { ...values(f), on: f.on.checked }; });

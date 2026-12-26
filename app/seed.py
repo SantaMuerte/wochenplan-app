@@ -246,6 +246,26 @@ LUNCHES = [
     ("Vollkornbrot mit Nussmus, Banane und Möhrensticks", ["vollkornbrot", "nussmus", "bananen", "moehren"]),
 ]
 
+# Brotzeit am Abend, wenn es mittags warm gibt. Mengen für 4,2 Erwachsenenportionen.
+# Name | Zutaten | Zubereitung, falls nötig
+_SUPPERS = """
+Vollkornbrot mit Gouda, Gurke und Tomaten|vollkornbrot 1, gouda 160, gurke 1, tomaten 250|
+Vollkornbrot mit Hummus und Möhrensticks|vollkornbrot 1, aufstrich 1, moehren 500|
+Käsetoast aus dem Ofen mit Tomaten|toast 1, reibekaese 200, tomaten 500|Toast mit Tomatenscheiben und Käse belegen und bei 200 °C 8 Minuten überbacken.
+Vollkornbrot mit hartgekochten Eiern, Gurke und Tomaten|vollkornbrot 1, eier 5, gurke 1, tomaten 250|
+Wraps mit Hummus, Salat und Paprika|wraps 1, aufstrich 1, salat 1, paprika 2|
+Vollkornbrot mit Kräuterquark, Paprika und Gurke|vollkornbrot 1, quark 500, tk_kraeuter 1, paprika 1, gurke 1|Quark mit Kräutern und etwas Salz verrühren.
+Vollkornbrot mit Aufschnitt, Gurke und Paprika|vollkornbrot 1, aufschnitt 1, gurke 1, paprika 1|
+Bohnen-Mais-Salat mit Toast|kidneybohnen 2, mais 1, paprika 2, oel 30, essig 20, toast 1|Bohnen und Mais abspülen, mit Paprikawürfeln, Öl und Essig mischen.
+Vollkornbrot mit Hirtenkäse und Tomatensalat|vollkornbrot 1, feta 200, tomaten 500, oel 20, essig 10|
+Vollkornbrot mit weißem Bohnenaufstrich und Möhrensticks|vollkornbrot 1, weisse_bohnen 2, oel 40, essig 10, moehren 500|Bohnen abspülen und mit Öl, Essig und etwas Salz pürieren.
+Rührei mit Vollkornbrot und Tomaten|vollkornbrot 1, eier 7, tomaten 500, oel 20|Eier verquirlen und in der Pfanne fest stocken lassen.
+Toast mit Nussmus und Apfelspalten, dazu Möhren|toast 1, nussmus 0.5, aepfel 600, moehren 300|
+Kichererbsensalat mit Gurke und Paprika, dazu Vollkornbrot|vollkornbrot 1, kichererbsen 2, gurke 1, paprika 1, oel 30, essig 20|Kichererbsen abspülen, mit Gemüsewürfeln, Öl und Essig mischen.
+Vollkornbrot mit Rote-Linsen-Aufstrich und Gurke|vollkornbrot 1, rote_linsen 200, oel 30, essig 10, gurke 1|Linsen in wenig Wasser 12 Minuten weich kochen, abkühlen lassen und mit Öl, Essig und etwas Salz pürieren.
+Ei-Sandwich mit Salat und Gurke|toast 1, eier 5, salat 1, gurke 1|Eier hart kochen und in Scheiben schneiden.
+"""
+
 # Pausenbox und Snack für Schulkinder
 BOXES = [
     ("Vollkornbrot mit Käse, dazu Möhrensticks", ["vollkornbrot", "gouda", "moehren"]),
@@ -327,6 +347,11 @@ def recipes():
                     "items": _items(ingredients, ","), "steps": steps, "hint": hint,
                     "active": True}
     return out
+
+
+def suppers():
+    rows = (line.split("|") for line in _SUPPERS.strip().splitlines())
+    return [{"name": name, "items": _items(ingredients, ","), "steps": steps} for name, ingredients, steps in rows]
 
 
 def fixed():

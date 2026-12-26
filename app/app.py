@@ -24,7 +24,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 STATIC = Path(__file__).parent / "static"
 VERSION = (Path(__file__).parent / "VERSION").read_text("utf-8").strip()
 KINDS = ("veg", "fleisch", "fisch", "suess")
-DATA_VERSION = 4
+DATA_VERSION = 5
 AVOID = ("laktose", "milcheiweiss")
 MILK = ("", "pruefen", "laktosefrei", "kuh")
 CHECK_DAYS = 7  # so oft werden die Preise abgerufen
@@ -49,7 +49,7 @@ def default_members():
 
 def default_settings():
     return {
-        "budget": 100.0, "max_meat": 2, "fish": 1, "plant_share": 50,
+        "budget": 100.0, "max_meat": 2, "fish": 1, "plant_share": 50, "warm": "evening",
         "markets": list(preise.MARKETS), "price_auto": True,
         "auto": {"on": True, "weekday": 6, "time": "08:30"},
         "mail": {"on": False, "user": "", "to": [], "host": "smtp.mail.me.com", "port": 587, "url": ""},
@@ -89,6 +89,9 @@ class Store:
             self.data["version"] = 3
         if self.data["version"] < 4:
             self._to_version_4()
+        if self.data["version"] < 5:
+            self.data["settings"].setdefault("warm", "evening")  # so hat die App bisher geplant
+            self.data["version"] = 5
         self._upgrade_ticks()
 
     def _update_recipes(self, known):
@@ -259,10 +262,11 @@ class App:
             old = self.plan(week)
             if old and not replace:
                 return old
-            here = planner.portions(self.data, week)["evening_people"]
+            here = planner.portions(self.data, week)["warm_people"]
             plan = {"days": planner.pick_days(self.data, week, self.reserve(old)), "got": old["got"] if old else {},
                     "skipped": [d for d in range(7) if not here[d]],
                     "extras": old["extras"] if old else []}
+            plan.update({k: old[k] for k in ("warm", "supper_from") if old and k in old})
             self.data["plans"][week] = plan
             self.store.save()
             return plan
@@ -273,14 +277,16 @@ class App:
         base = {"week": week, "plan": plan, "presence": planner.presence(self.data, week),
                 "own_presence": week in self.data["presence"],
                 "people": {k: factors[k + "_people"] for k in ("noon", "evening", "rest")},
-                "factors": {"evening": factors["evening"], "with_rest": factors["with_rest"]}}
+                "warm": planner.warm_meal(self.data, week),
+                "factors": {k: factors[k] for k in ("full", "with_rest", "supper")}}
         if not plan:
             return base
         days, shop = plan["days"], planner.shopping(self.data, plan["days"], factors, plan["extras"])
         done = planner.tick_off(self.data, shop["main"] + shop["mid"], plan["got"])
         done += [e["key"] for e in shop["extras"] + shop["fixed"] if e["key"] in plan["got"]]
         base["plan"] = {**{k: v for k, v in plan.items() if k != "got"}, "checked": done}
-        return {**base, "shopping": shop,
+        suppers = [s and {**s, "nutrition": planner.nutrition(self.data, {**s, "kind": "suess"})} for s in factors["suppers"]]
+        return {**base, "shopping": shop, "suppers": suppers,
                 "balance": planner.balance(self.data, days, factors), "lunches": planner.lunches(self.data, week),
                 "boxes": planner.boxes(self.data, week)}
 
@@ -305,7 +311,7 @@ class App:
         """Nach geänderter Anwesenheit: Tage ohne Esser leeren, wieder besetzte Tage füllen."""
         today = dt.date.today()
         for week, plan in sorted(self.data["plans"].items()):
-            here = planner.portions(self.data, week)["evening_people"]
+            here = planner.portions(self.data, week)["warm_people"]
             for index, people in enumerate(here):
                 if dt.date.fromisoformat(week) + dt.timedelta(days=index) < today:
                     continue
@@ -559,8 +565,8 @@ class App:
         new["budget"] = number(body.get("budget"), "Budget", 1, 5000)
         new["max_meat"] = number(body.get("max_meat"), "Fleischgerichte", 0, 7, True)
         new["fish"] = number(body.get("fish"), "Fischgerichte", 0, 7, True)
-        # Diese drei haben eigene Dialoge. Ein Handy mit alter Oberfläche schickt sie nicht mit.
-        new.update({k: old[k] for k in ("plant_share", "markets", "price_auto")})
+        # Diese vier haben eigene Dialoge. Ein Handy mit alter Oberfläche schickt sie nicht mit.
+        new.update({k: old[k] for k in ("plant_share", "markets", "price_auto", "warm")})
         auto, mail = body.get("auto") or {}, body.get("mail") or {}
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(auto.get("time"))):
             raise Problem("Bitte eine gültige Uhrzeit eintragen.")
@@ -591,6 +597,22 @@ class App:
             raise Problem("Gespeichert, aber der Mailversand bleibt aus: Es fehlen noch iCloud-Adresse, "
                           "Empfänger oder app-spezifisches Passwort.")
         self.data["settings"] = new
+        return self.state()
+
+    def do_warm(self, body):
+        """Wann es das warme Gericht gibt. Die geplanten Gerichte bleiben, Mengen und zweite Mahlzeit ändern sich."""
+        if body.get("warm") not in planner.MEALS:
+            raise Problem("Bitte mittags oder abends auswählen.")
+        old, today = self.data["settings"]["warm"], dt.date.today()
+        if body["warm"] != old:
+            this_week = planner.monday_of(today).isoformat()
+            for week, plan in self.data["plans"].items():
+                if week < this_week:
+                    plan.setdefault("warm", old)
+                elif week == this_week:
+                    plan["supper_from"] = today.weekday()
+        self.data["settings"]["warm"] = body["warm"]
+        self.refill()
         return self.state()
 
     def do_presence(self, body):

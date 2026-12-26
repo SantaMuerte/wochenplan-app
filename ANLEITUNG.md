@@ -37,6 +37,7 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 
 - **Woche:** Tippe auf einen Tag, um das Gericht zu tauschen oder „Schmeckt uns nicht“ zu wählen.
 - **Wer ist da?** Stelle für jeden Tag ein, wer mittags und abends mitisst. Mengen und Preise rechnen sich um. Eure übliche Woche speicherst du als Standardwoche.
+- **Mehr, Warme Hauptmahlzeit:** Stelle ein, ob es mittags oder abends warm gibt. Bei „Mittags“ plant die App das Gericht ohne Reste und für jeden Abend eine andere Brotzeit, samt Brot, Belag und Rohkost auf der Einkaufsliste. Bei „Abends“ gibt es mittags die Reste vom Vorabend.
 - **Mehr, Was nicht schmeckt:** Zutaten antippen, die ihr nicht mögt. Kommende Pläne ändern sich sofort, außer du hast schon Artikel abgehakt.
 - **Mehr, Artikel, Preise und Vorrat:** Preise anpassen und markieren, was ihr zum Beispiel aus dem Großmarkt schon zu Hause habt.
 - **Mehr, Preise der Märkte:** Das Budget rechnet mit dem Mittelwert von Aldi Süd, Lidl, Penny, Rewe und Edeka. Die App prüft die Preise jede Woche selbst, mit „Preise jetzt prüfen“ auch sofort. Du wählst, welche Märkte mitzählen, und trägst Preise aus dem Laden ein. Ein eigener Eintrag gilt 90 Tage lang vor dem Preis aus dem Netz.

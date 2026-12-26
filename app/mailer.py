@@ -8,7 +8,7 @@ import ssl
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
-from planner import DAYS, lunches, portions, shopping
+from planner import DAYS, lunches, portions, shopping, warm_meal
 
 
 class MailError(Exception):
@@ -65,16 +65,18 @@ def plan_mail(data, week):
     esc = html.escape
     everyone = len(data["members"])
     text = [subject, money, "", "ESSENSPLAN"]
-    rows, noon = [], lunches(data, week)
+    rows, second = [], lunches(data, week)
+    label = "Abends" if warm_meal(data, week) == "noon" else "Mittags"
+    here = factors["warm_people"]
     for i, rid in enumerate(plan["days"]):
         recipe = recipes.get(rid)
-        name = recipe["name"] if recipe else ("Kein Gericht geplant" if factors["evening_people"][i] else "Niemand da")
-        if recipe and factors["evening_people"][i] != everyone:
-            name += f" (für {factors['evening_people'][i]})"
-        text.append(f"{DAYS[i][:2]}: {name} (mittags: {noon[i]})")
+        name = recipe["name"] if recipe else ("Kein Gericht geplant" if here[i] else "Niemand da")
+        if recipe and here[i] != everyone:
+            name += f" (für {here[i]})"
+        text.append(f"{DAYS[i][:2]}: {name} ({label.lower()}: {second[i]})")
         rows.append(f'<tr><td style="padding:7px 14px 7px 0;color:#5c6a62;vertical-align:top">{DAYS[i]}</td>'
                     f'<td style="padding:7px 0;font-weight:600">{esc(name)}'
-                    f'<div style="font-weight:400;font-size:14px;color:#5c6a62">Mittags: {esc(noon[i])}</div></td></tr>')
+                    f'<div style="font-weight:400;font-size:14px;color:#5c6a62">{label}: {esc(second[i])}</div></td></tr>')
     lists = []
 
     def add(title, items):

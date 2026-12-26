@@ -5,7 +5,7 @@ import math
 import random
 
 from seed import (BOXES, CATEGORIES, LEGUMES, LUNCHES, NOT_PRODUCE, PRODUCE_GRAMS,
-                  READY_MADE)
+                  READY_MADE, suppers)
 
 REPEAT_WEEKS = 3
 WEIGHTS = {"erwachsen": 1.0, "schulkind": 0.7, "kleinkind": 0.4}  # Portionsgrößen
@@ -14,6 +14,9 @@ DINNER_SHARE = 2 / 3  # Rest eines Gerichts ist das Mittagessen am nächsten Tag
 ROUNDING = 0.03  # so viel darf fehlen, bevor eine weitere Packung auf die Liste kommt
 MIN_LEGUMES, MAX_SWEET, MAX_READY = 2, 1, 1
 UMLAUTS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
+MEALS = ("noon", "evening")
+SUPPERS = suppers()
+MID_WEEK = 3  # ab Donnerstag kommt das Brot aus dem Nachkauf
 DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
 
@@ -97,22 +100,61 @@ def headcount(data, week, meal, day):
     return sum(WEIGHTS[m["kind"]] for m in here) + guests, len(here) + guests
 
 
+def warm_meal(data, week):
+    """Wann es in dieser Woche warm gibt. Vergangene Wochen behalten, was damals galt."""
+    return (data["plans"].get(week) or {}).get("warm") or data["settings"]["warm"]
+
+
 def portions(data, week):
-    """Mengenfaktoren einer Woche, 1.0 heißt: alle sind da."""
+    """Mengenfaktoren einer Woche, 1.0 heißt: alle sind da.
+
+    full: für süße Gerichte ohne Reste, with_rest: für alle anderen, supper: für die Brotzeit am Abend."""
     after = (dt.date.fromisoformat(week) + dt.timedelta(days=7)).isoformat()
     noon = [headcount(data, week, "noon", d) for d in range(7)]
     evening = [headcount(data, week, "evening", d) for d in range(7)]
     noon_next = [n[0] for n in noon[1:]] + [headcount(data, after, "noon", 0)[0]]
     share = [(noon[d][0] + evening[d][0]) / 2 / FULL_WEIGHT for d in range(7)]
+    if warm_meal(data, week) == "noon":  # Das Gericht wird mittags ganz gegessen, abends gibt es Brotzeit.
+        # Wurde mitten in der Woche umgestellt, braucht es für die Abende davor nichts mehr.
+        first = (data["plans"].get(week) or {}).get("supper_from", 0)
+        warm = {
+            "full": [n[0] / FULL_WEIGHT for n in noon], "with_rest": [DINNER_SHARE * n[0] / FULL_WEIGHT for n in noon],
+            "rest_people": [0] * 7, "warm_people": [n[1] for n in noon],
+            "suppers": pick_suppers(data, week), "supper": [e[0] / FULL_WEIGHT if d >= first else 0 for d, e in enumerate(evening)],
+        }
+    else:
+        warm = {
+            "full": [e[0] / FULL_WEIGHT for e in evening],
+            "with_rest": [(DINNER_SHARE * e[0] + (1 - DINNER_SHARE) * n) / FULL_WEIGHT if e[0] else 0
+                          for e, n in zip(evening, noon_next)],
+            "rest_people": [n[1] for n in noon[1:]] + [headcount(data, after, "noon", 0)[1]],
+            "warm_people": [e[1] for e in evening], "suppers": [None] * 7, "supper": [0] * 7,
+        }
     return {
-        "evening": [e[0] / FULL_WEIGHT for e in evening],
-        "rest_people": [n[1] for n in noon[1:]] + [headcount(data, after, "noon", 0)[1]],
-        "with_rest": [(DINNER_SHARE * e[0] + (1 - DINNER_SHARE) * n) / FULL_WEIGHT if e[0] else 0
-                      for e, n in zip(evening, noon_next)],
+        **warm,
         "main": sum(share) / 7, "mid": sum(share[3:]) / 4,
         "noon_people": [n[1] for n in noon], "evening_people": [e[1] for e in evening],
         "person_days": sum(n[1] + e[1] for n, e in zip(noon, evening)) / 2,
     }
+
+
+def pick_suppers(data, week):
+    """Sieben Brotzeiten, jede Woche andere. Alle essen dasselbe, deshalb muss es für alle passen: Bei
+    Kuhmilcheiweiß-Unverträglichkeit fallen Ideen mit Milchprodukten weg, Laktose wird ersetzt.
+    Passt eine nicht mehr, rückt nur für diesen Tag eine andere nach."""
+    avoid, count = avoided(data), len(SUPPERS)
+    start = dt.date.fromisoformat(week).toordinal() // 7 * 7
+
+    def fits(supper):
+        milk = {(data["articles"].get(i["a"]) or {}).get("milk") for i in supper["items"]}
+        return not ("milcheiweiss" in avoid and milk & {"kuh", "laktosefrei"}) and not any(
+            i["a"] not in data["articles"] or skipped(data, i, avoid) for i in supper["items"])
+
+    order = [SUPPERS[(start + i) % count] for i in range(count)]
+    good = [s for s in order if fits(s)]
+    spare = [s for s in order[7:] if fits(s)]
+    out = [s if fits(s) else spare.pop(0) if spare else None for s in order[:7]]
+    return [s or (good[i % len(good)] if good else None) for i, s in enumerate(out)]
 
 
 def needed(data, days, factors):
@@ -126,7 +168,7 @@ def needed(data, days, factors):
         recipe = recipes.get(rid)
         if not recipe:
             continue
-        factor = factors["evening" if recipe["kind"] == "suess" else "with_rest"][index]
+        factor = factors["full" if recipe["kind"] == "suess" else "with_rest"][index]
         for item in recipe["items"]:
             use = cooked(data, item, avoid)
             # Was jemand nicht verträgt, kommt nie auf die Liste, auch nicht bei selbst gewählten Gerichten.
@@ -139,13 +181,23 @@ def needed(data, days, factors):
                 sources[aid].append(label)
     for aid, n in split_base(data, data["base"]["mid"]):
         mid[aid] = mid.get(aid, 0) + n * factors["mid"]
+    for index, supper in enumerate(factors["suppers"]):
+        factor = factors["supper"][index]
+        for item in supper["items"] if supper and factor else []:
+            aid, n = cooked(data, item, avoid)
+            if index >= MID_WEEK and mid and data["articles"][aid]["cat"] == CATEGORIES[1]:
+                mid[aid] = mid.get(aid, 0) + n * factor
+                continue
+            need[aid] = need.get(aid, 0) + n * factor
+            if DAYS[index][:2] not in sources.setdefault(aid, []):
+                sources[aid].append(DAYS[index][:2])
     return need, mid, sources
 
 
 def nutrition(data, recipe):
     """Nährwerte einer Erwachsenenportion: kcal, Eiweiß, Kohlenhydrate, Fett, Ballaststoffe in g.
 
-    Süße Gerichte reichen für einen Abend, alle anderen auch für die Reste am nächsten Mittag."""
+    Süße Gerichte und Brotzeiten reichen für eine Mahlzeit, alle anderen auch für Reste."""
     total, missing, avoid = [0.0] * 5, [], avoided(data)
     for item in recipe["items"]:
         aid, n = cooked(data, item, avoid) or (None, 0)
@@ -251,6 +303,11 @@ def has(recipe, group):
     return any(i["a"] in group for i in recipe["items"])
 
 
+def supper_legumes(factors):
+    """An wie vielen Abenden die Brotzeit Hülsenfrüchte enthält."""
+    return sum(bool(s and n and has(s, LEGUMES)) for s, n in zip(factors["suppers"], factors["supper"]))
+
+
 def balance(data, days, factors):
     """Wochenbilanz nach den Empfehlungen der DGE."""
     settings = data["settings"]
@@ -266,7 +323,7 @@ def balance(data, days, factors):
             elif article and article["cat"] == CATEGORIES[0] and article["unit"] == "g" and aid not in NOT_PRODUCE:
                 grams += amount
     daily = int(round(grams / max(factors["person_days"], 1), -1))
-    legumes = sum(has(r, LEGUMES) for r in chosen)
+    legumes = sum(has(r, LEGUMES) for r in chosen) + supper_legumes(factors)
     ready = sum(has(r, READY_MADE) for r in chosen)
     fish, meat, sweet = (kinds.count(k) for k in ("fisch", "fleisch", "suess"))
     return [
@@ -291,7 +348,14 @@ def _ideas(data, ideas, week, count, shared=False):
 
 
 def lunches(data, week):
-    """Mittagessen: Reste vom Vorabend, nach süßen Gerichten etwas Kaltes."""
+    """Die zweite Mahlzeit neben dem warmen Gericht.
+
+    Wird abends gekocht, gibt es mittags Reste vom Vorabend, nach süßen Gerichten etwas Kaltes.
+    Wird mittags gekocht, gibt es abends Brotzeit."""
+    if warm_meal(data, week) == "noon":
+        factors = portions(data, week)
+        return [(s["name"] if s and n else "Brotzeit") if here else "Niemand da"
+                for s, n, here in zip(factors["suppers"], factors["supper"], factors["evening_people"])]
     monday = dt.date.fromisoformat(week)
     before = data["plans"].get((monday - dt.timedelta(days=7)).isoformat())
     evenings = [before["days"][6] if before else ""] + data["plans"][week]["days"][:6]
@@ -329,9 +393,9 @@ def score(data, week, days, used, factors, reserve=0):
     chosen = [recipes.get(r) for r in days]
     kinds = [r["kind"] for r in chosen if r]
     points = 200 * max(0, kinds.count("fleisch") - settings["max_meat"])
-    points += 60 * abs(kinds.count("fisch") - settings["fish"])
+    points += 150 * abs(kinds.count("fisch") - settings["fish"])
     points += 60 * max(0, kinds.count("suess") - MAX_SWEET)
-    points += 50 * max(0, MIN_LEGUMES - sum(has(r, LEGUMES) for r in chosen if r))
+    points += 50 * max(0, MIN_LEGUMES - supper_legumes(factors) - sum(has(r, LEGUMES) for r in chosen if r))
     points += 40 * max(0, sum(has(r, READY_MADE) for r in chosen if r) - MAX_READY)
     ids = [r for r in days if r]
     points += 500 * (len(ids) - len(set(ids)))
@@ -357,13 +421,13 @@ def score(data, week, days, used, factors, reserve=0):
 
 
 def pick_days(data, week, reserve=0, rng=random):
-    """Gerichte per Zufallssuche mit anschließender Verbesserung wählen. Leer, wo abends niemand isst.
+    """Gerichte per Zufallssuche mit anschließender Verbesserung wählen. Leer, wo niemand warm isst.
 
     reserve: Geld, das in dieser Woche schon für anderes auf der Liste verplant ist."""
     avoid = avoided(data)
     pool = [r["id"] for r in data["recipes"].values() if usable(data, r, avoid)]
     factors, used = portions(data, week), recent_use(data, week)
-    open_days = [d for d in range(7) if factors["evening"][d]]
+    open_days = [d for d in range(7) if factors["full"][d]]
     if not pool or not open_days:
         return [""] * 7
     best, best_points = None, None

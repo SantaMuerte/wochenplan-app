@@ -124,6 +124,17 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
       }
     }
 
+    // Warme Hauptmahlzeit mittags: Wochenansicht, Tag mit Brotzeit und Einkaufsliste stellen sich um
+    await page.click("[data-do=warm]"); await page.locator("[name=warm][value=noon]").check(); await shot("warm");
+    await page.locator("[data-form=warm] .btn.main").click(); await page.waitForFunction(() => !document.querySelector("dialog").open);
+    assert.match(await page.locator("[data-do=warm]").innerText(), /Mittags, abends gibt es Brotzeit/);
+    await page.click("[data-tab=woche]"); const day = page.locator(".day").nth(2);
+    assert.match(await day.innerText(), /Abends: /); assert.doesNotMatch(await page.locator("main .card").first().innerText(), /Mittags|Reste/); await page.evaluate(() => scrollTo(0, 0)); await shot("woche-mittags");
+    await day.click(); const text = await page.locator("dialog").innerText();
+    assert.match(text, /am Mittag/); assert.match(text, /Abends: [\s\S]*Zutaten für/); assert.doesNotMatch(text, /Reste|NaN|undefined/);
+    await page.locator("dialog h2").nth(1).scrollIntoViewIfNeeded(); await shot("brotzeit"); await page.click("[data-do=close]");
+    await page.click("[data-do=who]"); assert.equal(await page.getAttribute("[data-m=noon]", "aria-pressed"), "true"); await page.click("[data-do=close]");
+
     // Schmale Handys: Nährwerttabelle und Seiten passen in die Breite
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 700 });
