@@ -350,7 +350,12 @@ class App:
                     "skipped": [d for d in range(7) if not here[d]],
                     "extras": old["extras"] if old else []}
             plan.update({k: old[k] for k in ("warm", "supper_from") if old and k in old})
+            past = min(7, (dt.date.today() - dt.date.fromisoformat(week)).days)
+            for key in ("supper", "suppers"):  # Vergangene Abende bleiben, wie sie waren.
+                if past > 0 and old and old.get(key):
+                    plan[key] = old[key][:past] + [None] * (7 - past)
             self.data["plans"][week] = plan
+            self.thrift(week)
             self.store.save()
             return plan
 
@@ -392,6 +397,17 @@ class App:
                 "backups": [{"name": n, "kind": BACKUP_KINDS[BACKUP_RE.fullmatch(n)[3]],
                              "at": f"{n[:10]}T{n[11:13]}:{n[13:15]}"} for n in self.store.backup_names()]}
 
+    def thrift(self, only=None):
+        """Wochen über dem Budget abends günstiger planen, aber nur, solange noch nichts abgehakt ist."""
+        today = dt.date.today()
+        for week, plan in self.data["plans"].items():
+            first = max(0, (today - dt.date.fromisoformat(week)).days)
+            if only not in (None, week) or first > 6 or plan["got"] or planner.warm_meal(self.data, week) != "noon":
+                continue
+            supper = planner.save_money(self.data, week, first, self.reserve(plan))
+            if supper:
+                plan["supper"] = supper
+
     def refill(self):
         """Nach geänderter Anwesenheit: Tage ohne Esser leeren, wieder besetzte Tage füllen."""
         today = dt.date.today()
@@ -425,6 +441,7 @@ class App:
                 new = planner.swap_day(self.data, week, plan["days"], index, self.reserve(plan))
                 plan["days"][index] = "" if new == rid else new
                 changed.append(planner.DAYS[index])
+        self.thrift()
         return {"changed": changed, "kept": kept}
 
     def mail_plan(self, week):
@@ -507,7 +524,8 @@ class App:
                 new["settings"]["mail"]["on"] = False
             new["auto_state"] = old["auto_state"]  # sonst ginge die Mail dieser Woche noch einmal raus
             self.refill()
-            self.reprice()
+            for article in new["articles"].values():
+                preise.apply(article, new["settings"]["markets"], dt.date.today())
             json.dumps(self.state())
             for recipe in new["recipes"].values():
                 seed.fingerprint(recipe), recipe["active"]  # KeyError, wenn etwas fehlt
@@ -545,6 +563,7 @@ class App:
         today, markets = dt.date.today(), self.data["settings"]["markets"]
         for article in self.data["articles"].values():
             preise.apply(article, markets, today)
+        self.thrift()
 
     def check_prices(self, get=preise.fetch):
         """Preise abrufen und übernehmen. False, wenn schon eine Prüfung läuft."""
@@ -622,6 +641,20 @@ class App:
         elif rid and rid not in self.data["recipes"]:
             raise Problem("Dieses Rezept gibt es nicht mehr.")
         plan["days"][index] = rid
+        self.thrift(week)
+        return self.view(week)
+
+    def do_plan_supper(self, body):
+        """Eine andere Brotzeit für einen Abend. Die Wahl bleibt gespeichert."""
+        week = str(body.get("week"))
+        plan, index = self.need_plan(week), number(body.get("day"), "Tag", 0, 6, True)
+        if planner.warm_meal(self.data, week) != "noon" or not planner.portions(self.data, week)["supper"][index]:
+            raise Problem("An diesem Abend ist keine Brotzeit geplant.")
+        if dt.date.fromisoformat(week) + dt.timedelta(days=index) < dt.date.today():
+            raise Problem("Dieser Abend ist schon vorbei.")
+        sorts = planner.swap_supper(self.data, week, index, self.reserve(plan))
+        plan["supper"] = plan.get("supper") or [None] * 7
+        plan["supper"][index] = {"own": True, "sorts": sorts}
         return self.view(week)
 
     def do_plan_move(self, body):
@@ -746,6 +779,7 @@ class App:
             raise Problem("Gespeichert, aber der Mailversand bleibt aus: Es fehlen noch iCloud-Adresse, "
                           "Empfänger oder app-spezifisches Passwort.")
         self.data["settings"] = new
+        self.thrift()
         return self.state()
 
     def do_warm(self, body):
@@ -762,6 +796,7 @@ class App:
                     plan["supper_from"] = today.weekday()
         self.data["settings"]["warm"] = body["warm"]
         self.refill()
+        self.thrift()
         return self.state()
 
     def do_presence(self, body):
@@ -785,6 +820,7 @@ class App:
             else:
                 self.data["presence"][week] = table
         self.refill()
+        self.thrift()
         return self.view(week)
 
     def do_members(self, body):
@@ -842,6 +878,7 @@ class App:
             "items": items(self.data, body.get("items")),
             "steps": words(body.get("steps"), "Die Zubereitung", 4000, False),
             "hint": words(body.get("hint"), "Der Hinweis", 500, False), "active": bool(body.get("active"))}
+        self.thrift()
         return self.state()
 
     def do_recipe_delete(self, body):
@@ -871,6 +908,7 @@ class App:
                          "name": words(raw.get("name"), "Der Name"), "on": bool(raw.get("on")),
                          "price": number(raw.get("price"), "Betrag", 0, 1000)})
         self.data["fixed"] = rows
+        self.thrift()
         return self.state()
 
     def do_article(self, body):
@@ -941,6 +979,7 @@ class App:
 
     def do_base(self, body):
         self.data["base"] = {part: items(self.data, body.get(part)) for part in ("main", "mid")}
+        self.thrift()
         return self.state()
 
 
@@ -1059,6 +1098,8 @@ def price_scheduler(app):
 def main():
     app = App(Store(DATA_DIR))
     app.create(planner.target_week(dt.date.today()).isoformat())
+    app.thrift()  # Pläne aus älteren Versionen
+    app.store.save()
     Handler.app = app
     threading.Thread(target=scheduler, args=(app,), daemon=True).start()
     threading.Thread(target=price_scheduler, args=(app,), daemon=True).start()

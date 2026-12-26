@@ -325,6 +325,53 @@ class T(unittest.TestCase):
         wk = "2027-01-04"; self.app.create(wk); before = self.app.view(wk); del self.d["settings"]["warm"]; self.d["version"] = 4; self.app.store.save()
         neu = app.App(app.Store(self.dir)); self.assertEqual((neu.data["settings"]["warm"], neu.data["version"]), ("evening", app.DATA_VERSION)); self.assertEqual(neu.view(wk), before)
 
+    # ---------- Brotzeit tauschen und im Budget bleiben ----------
+
+    def test_swap_one_supper(self):
+        random.seed(5); self.d["settings"]["warm"] = "noon"; self.d["avoid"] = ["laktose", "milcheiweiss"]; wk = "2027-01-04"; self.app.create(wk); before = self.app.view(wk)
+        v = self.app.act("plan/supper", {"week": wk, "day": 3}); diff = [d for d in range(7) if v["suppers"][d] != before["suppers"][d]]; self.assertEqual(diff, [3])
+        self.assertEqual(self.d["plans"][wk]["days"], before["plan"]["days"]); name = v["lunches"][3]; top = lambda x: x.split(", dazu")[0].split(" mit ")[1]; self.assertNotEqual(top(name), top(before["lunches"][3]))
+        ids = {i["a"] for i in v["suppers"][3]["items"]}; self.assertNotIn("kuh", {self.d["articles"][i]["milk"] for i in ids})
+        self.d["articles"]["gouda"]["price"] = 9; t = app.everyone_home(); t["evening_guests"][3] = 2
+        self.assertEqual(self.app.act("presence", {"week": wk, "presence": t})["lunches"][3], name)  # die Wahl bleibt
+        self.app.act("settings", dict(self.d["settings"], budget=50, mail=dict(self.d["settings"]["mail"], to=""))); self.assertEqual(self.app.view(wk)["lunches"][3], name)
+        gone = next(i["a"] for i in v["suppers"][3]["items"] if self.d["articles"][i["a"]]["cat"] == app.seed.CATEGORIES[0]); self.app.act("dislikes", {"articles": [gone]})
+        self.assertNotIn(gone, [i["a"] for i in self.app.view(wk)["suppers"][3]["items"]]); self.app.act("dislikes", {"articles": []}); self.assertEqual(self.app.view(wk)["lunches"][3], name)
+        self.assertEqual(app.App(app.Store(self.dir)).view(wk)["lunches"][3], name); mailer.plan_mail(self.d, wk)
+        for body in ({"week": "2026-01-05", "day": 1}, {"week": wk, "day": 9}):
+            with self.assertRaises(app.Problem): self.app.act("plan/supper", body)
+        old = "2026-01-05"; self.app.create(old)
+        with self.assertRaises(app.Problem): self.app.act("plan/supper", {"week": old, "day": 1})
+        self.app.act("warm", {"warm": "evening"})
+        with self.assertRaises(app.Problem): self.app.act("plan/supper", {"week": wk, "day": 3})
+
+    def test_suppers_get_cheaper_over_budget(self):
+        random.seed(6); self.d["settings"]["warm"] = "noon"; self.d["avoid"] = ["laktose", "milcheiweiss"]; self.d["settings"]["budget"] = 1000; wk = "2027-01-04"; self.app.create(wk)
+        own = self.app.act("plan/supper", {"week": wk, "day": 2})["lunches"][2]; v = self.app.view(wk); budget = v["shopping"]["total"] - 4; body = lambda b: dict(self.d["settings"], budget=b, mail=dict(self.d["settings"]["mail"], to=""))
+        self.d["plans"][wk]["got"] = {"main:milch": 1}; self.app.act("settings", body(budget)); self.assertEqual(self.app.view(wk)["lunches"], v["lunches"])  # schon eingekauft
+        self.d["plans"][wk]["got"] = {}; self.app.act("settings", body(budget)); n = self.app.view(wk); self.assertLessEqual(n["shopping"]["total"], budget); self.assertEqual(n["lunches"][2], own); self.assertNotEqual(n["lunches"], v["lunches"])
+        self.assertEqual(n["plan"]["days"], v["plan"]["days"]); self.app.act("settings", body(budget)); self.assertEqual(self.app.view(wk)["lunches"], n["lunches"])
+        self.app.act("settings", body(50)); n = self.app.view(wk); self.assertGreater(n["shopping"]["total"], 50); parts = {i["a"]: p for p, options in planner.SUPPER_PARTS.items() for o in options for i in o["items"]}
+        for s in n["suppers"]: self.assertTrue({"brot", "gemuese", "obst", "knabbern"} <= {parts.get(i["a"]) for i in s["items"]}, s["name"]); self.assertTrue(s["name"].count(" mit "))
+        self.assertGreaterEqual(len({s["name"].split(", dazu")[0].split(" mit ")[1] for s in n["suppers"]}), 3)
+
+    def test_suppers_stay_when_nothing_is_saved(self):
+        self.d["settings"]["warm"] = "noon"; wk = "2027-01-04"; self.app.create(wk); names = {"brot": "Vollkornbrot", "belag": "Gouda", "gemuese": "Gurke", "obst": "Äpfel", "knabbern": "Cracker"}
+        self.d["plans"][wk]["supper"] = [{"sorts": dict(names)} for _ in range(7)]  # eintönig, die Suche würde also gern tauschen
+        with unittest.mock.patch.object(planner, "shopping", lambda *a: {"total": 999}): self.assertIsNone(planner.save_money(self.d, wk))
+
+    def test_past_evenings_stay(self):
+        class Thursday(dt.date):
+            @classmethod
+            def today(cls): return cls(2027, 1, 7)
+        random.seed(7); self.d["settings"]["warm"] = "noon"; wk = "2027-01-04"; self.app.create(wk)
+        for d in range(7): self.app.act("plan/supper", {"week": wk, "day": d})
+        before = self.app.view(wk)["lunches"]
+        for x in self.d["plans"][wk]["supper"]: x["own"] = False
+        with unittest.mock.patch.object(app, "dt", types.SimpleNamespace(**{**vars(dt), "date": Thursday})):
+            self.app.act("settings", dict(self.d["settings"], budget=50, mail=dict(self.d["settings"]["mail"], to=""))); now = self.app.view(wk)["lunches"]; self.assertEqual(now[:3], before[:3]); self.assertNotEqual(now[3:], before[3:])
+            self.app.create(wk, True); self.assertEqual(self.app.view(wk)["lunches"][:3], before[:3])
+
     # ---------- Abwechslung ----------
 
     def test_variety_over_months(self):

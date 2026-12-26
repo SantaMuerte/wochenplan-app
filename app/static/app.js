@@ -350,9 +350,9 @@ const ingredient = (i, factor) => {
   if (skip) return `<li><s>${text}</s> weglassen</li>`;
   return `<li>${text}${use ? use.from ? ` <span class="soft">statt ${esc(a.name)}</span>` : "" : " <b>wird nicht vertragen, Ersatz fehlt</b>"}${use && state.avoided.length && b.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>`;
 };
-function supperBody(s, factor, count) {
+function supperBody(s, factor, count, past) {
   // Hier hat der Server Ersatz und Sorten schon ausgesucht, weil sich jeder nimmt, was er verträgt.
-  return `<h2>Abends: Brotzeit</h2><p>${esc(s.name)}</p><h3>Zutaten für ${people(count)}</h3>
+  return `<h2>Abends: Brotzeit</h2><p>${esc(s.name)}</p>${past ? "" : `<div class="row"><button class="btn" data-do="supper-swap">Andere Brotzeit</button></div>`}<h3>Zutaten für ${people(count)}</h3>
     <div class="card"><ul class="plain">${s.items.map((i) => { const a = state.articles[i.a]; return a ? `<li>${amount(i.n * factor, a.unit)} ${esc(a.name)}${state.avoided.length && a.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>` : ""; }).join("")}</ul></div>
     ${nutritionTable(s.nutrition, "Nährwerte pro Portion Brotzeit")}`;
 }
@@ -479,11 +479,17 @@ const actions = {
     form = { day: i };
     open(r ? r.name : DAYS[i], `<div class="row"><button class="btn main" data-do="day-swap">Anderes Gericht</button><button class="btn" data-do="day-pick">Selbst aussuchen</button></div>
       ${r ? recipeBody(r, factors && { factor: factors[i], people: v.people[warmAt(v)][i], warm: warmAt(v), rest: v.people.rest[i] }) : ""}
-      ${supper && v.factors.supper[i] ? supperBody(supper, v.factors.supper[i], v.people.evening[i]) : ""}
+      ${supper && v.factors.supper[i] ? supperBody(supper, v.factors.supper[i], v.people.evening[i], iso(dateOf(week, i)) < today()) : ""}
       <label class="field"><span>Mit einem anderen Tag tauschen</span><select data-move><option value="">${DAYS[i]}</option>${DAYS.map((d, k) => k === i ? "" : `<option value="${k}">${d}</option>`).join("")}</select></label>
       ${r ? `<div class="row"><button class="btn" data-do="day-none">Nicht kochen</button><button class="btn bad" data-do="taste" data-id="${esc(id)}" data-on="">Schmeckt uns nicht</button></div>` : ""}`);
   },
   "day-swap": async () => { if (await planCall("plan/day", { day: form.day })) actions.day({ dataset: { i: form.day } }); },
+  "supper-swap": async (b) => {
+    b.disabled = true;
+    if (!await planCall("plan/supper", { day: form.day })) { b.disabled = false; return; }
+    actions.day({ dataset: { i: form.day } });
+    $("[data-do=supper-swap]", sheet)?.closest(".row").previousElementSibling.previousElementSibling.scrollIntoView();
+  },
   "day-none": async () => { if (await planCall("plan/day", { day: form.day, recipe: "" })) sheet.close(); },
   "day-pick": () => {
     const list = Object.values(state.recipes).sort((a, b) => a.name.localeCompare(b.name, "de"));

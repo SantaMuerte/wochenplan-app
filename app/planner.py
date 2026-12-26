@@ -18,6 +18,9 @@ MIN_LEGUMES, MAX_SWEET, MAX_READY = 2, 1, 1
 UMLAUTS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
 MEALS = ("noon", "evening")
 SUPPER_PARTS = supper_parts()
+PARTS = ("brot", "belag", "gemuese", "obst", "knabbern")
+SAUSAGE, MAX_SAUSAGE = {"Aufschnitt", "Salami"}, 2  # Abende mit Wurst pro Woche
+SEARCH_STEPS = 800
 PLANT_CHEESE = {"vegane_scheiben", "veganer_reibekaese", "veganer_feta"}
 MID_WEEK = 3  # ab Donnerstag kommt das Brot aus dem Nachkauf
 DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -171,39 +174,131 @@ def fits_all(data, item, avoid):
         "milcheiweiss" in avoid and article["milk"] in ("kuh", "laktosefrei"))
 
 
-def pick_suppers(data, week):
-    """Sieben Brotzeiten aus Brot, Belag, Gemüse, Obst und etwas zum Knabbern. Die Sorten wechseln jeden Tag.
-    Passt eine nicht, rückt nur dafür eine andere nach."""
-    monday, avoid, days = dt.date.fromisoformat(week), avoided(data), []
-    start, kept = monday.toordinal() // 7, (data["plans"].get(week) or {}).get("suppers") or [None] * 7
+def supper_sorts(data, week, day, avoid):
+    """Welche Sorten an diesem Abend gehen: {Baustein: {Name: Zutaten}}."""
+    month = (dt.date.fromisoformat(week) + dt.timedelta(days=day)).month
+    sorts = {part: {o["name"]: use for o in options if (use := supper_items(data, o, month, avoid)) is not None}
+             for part, options in SUPPER_PARTS.items()}
+    other = sorts.pop("belag_ohne")
+    return {**sorts, "belag": sorts["belag"] or other}
 
-    def choose(part, day):
-        month = (monday + dt.timedelta(days=day)).month
-        found = [(o["name"], supper_items(data, o, month, avoid)) for o in SUPPER_PARTS[part]]
-        good = [x for x in found if x[1] is not None]
+
+def supper_names(week, day, sorts, wanted):
+    """{Baustein: Name}. Was gewünscht ist und geht, bleibt. Sonst wechseln die Sorten jeden Tag, und wo eine
+    nicht passt, rückt eine andere nach."""
+    start, out = dt.date.fromisoformat(week).toordinal() // 7, {}
+    for part in PARTS:
+        if (wanted or {}).get(part) in sorts[part]:
+            out[part] = wanted[part]
+            continue
+        names = [o["name"] for o in SUPPER_PARTS[part]]
+        if part == "belag" and not set(names) & set(sorts[part]):
+            names = [o["name"] for o in SUPPER_PARTS["belag_ohne"]]
+        good = [n for n in names if n in sorts[part]]
         # Zum Knabbern reichen zwei Sorten pro Woche, sonst liegen viele angebrochene Packungen herum.
-        first = found[(start + (day % 2 if part == "knabbern" else day)) % len(found)]
-        return first if first[1] is not None else good[(start + day) % len(good)] if good else None
+        first = names[(start + (day % 2 if part == "knabbern" else day)) % len(names)]
+        if good:
+            out[part] = first if first in good else good[(start + day) % len(good)]
+    return out
 
+
+def build_supper(data, sorts, names):
+    """Name und Zutaten einer Brotzeit, None, wenn gar nichts passt."""
+    if not names:
+        return None
+    label = names.get("belag")
+    if label and any(data["articles"][a]["swap"] is None and a in PLANT_CHEESE for a, _ in sorts["belag"][label]):
+        cheese, *rest = label.split(" und ")  # Der Käse steht immer vorn, nur für ihn gilt der Zusatz.
+        label = " und ".join([cheese + " (auch pflanzlich)", *rest])
+    main = " mit ".join(x for x in (names.get("brot"), label) if x)
+    extra = [names[p] for p in ("gemuese", "obst", "knabbern") if p in names]
+    side = " und ".join(x for x in (", ".join(extra[:-1]), *extra[-1:]) if x)
+    return {"name": ", dazu ".join(x for x in (main, side) if x),
+            "items": [{"a": a, "n": n, **({"fruit": True} if part == "obst" else {})}
+                      for part, name in names.items() for a, n in sorts[part][name]]}
+
+
+def pick_suppers(data, week):
+    """Sieben Brotzeiten aus Brot, Belag, Gemüse, Obst und etwas zum Knabbern.
+
+    plan["supper"] merkt sich je Abend die Sorten, die getauscht oder wegen des Budgets gewählt wurden."""
+    avoid, plan, days = avoided(data), data["plans"].get(week) or {}, []
+    kept, chosen = plan.get("suppers") or [None] * 7, plan.get("supper") or [None] * 7
     for day in range(7):
-        if kept[day] and all(fits_all(data, i, avoid) for i in kept[day]["items"]):
+        if not chosen[day] and kept[day] and all(fits_all(data, i, avoid) for i in kept[day]["items"]):
             uses = [cooked(data, i, avoid) for i in kept[day]["items"]]
             days.append({"name": kept[day]["name"], "items": [{"a": a, "n": n} for a, n in uses]})
             continue
-        bread, *sides = [choose(p, day) for p in ("brot", "gemuese", "obst", "knabbern")]
-        top = choose("belag", day) or choose("belag_ohne", day)
-        label = top and top[0]
-        if top and any(data["articles"][a]["swap"] is None and a in PLANT_CHEESE for a, _ in top[1]):
-            cheese, *rest = label.split(" und ")  # Der Käse steht immer vorn, nur für ihn gilt der Zusatz.
-            label = " und ".join([cheese + " (auch pflanzlich)", *rest])
-        main = " mit ".join(x for x in (bread and bread[0], label) if x)
-        extra = [s[0] for s in sides if s]
-        side = " und ".join(x for x in (", ".join(extra[:-1]), *extra[-1:]) if x)
-        chosen = [x for x in (bread, top, *sides) if x]
-        days.append({"name": ", dazu ".join(x for x in (main, side) if x),
-                     "items": [{"a": a, "n": n, **({"fruit": True} if x is sides[1] else {})} for x in chosen for a, n in x[1]]}
-                    if chosen else None)
+        sorts = supper_sorts(data, week, day, avoid)
+        days.append(build_supper(data, sorts, supper_names(week, day, sorts, chosen[day] and chosen[day]["sorts"])))
     return days
+
+
+def monotony(week_names):
+    """Strafpunkte für zu wenig Abwechslung am Abend."""
+    points = 0
+    for part, most in (("belag", 2), ("gemuese", 3)):
+        names = [n.get(part) for n in week_names if n and n.get(part)]
+        points += sum(max(0, names.count(n) - most) for n in set(names))
+        points += 3 * sum(bool(a and b and a.get(part) and a.get(part) == b.get(part)) for a, b in zip(week_names, week_names[1:]))
+    sausage = sum(bool(n and SAUSAGE & set((n.get("belag") or "").split(" und "))) for n in week_names)
+    return points + 5 * max(0, sausage - MAX_SAUSAGE)
+
+
+def save_money(data, week, first=0, reserve=0):
+    """Liegt der Plan über dem Budget, abends günstigere Sorten nehmen. Gerechnet wird mit ganzen Packungen.
+
+    Selbst getauschte Abende und die vor first bleiben. Liefert plan["supper"] neu oder None, wenn nichts zu tun ist."""
+    plan, budget = data["plans"][week], data["settings"]["budget"] - reserve
+    factors, avoid = portions(data, week), avoided(data)
+    chosen, kept = plan.get("supper") or [None] * 7, plan.get("suppers") or [None] * 7
+    total = shopping(data, plan["days"], factors)["total"]
+    free = [d for d in range(first, 7) if factors["supper"][d] and not (chosen[d] and chosen[d].get("own")) and not kept[d]]
+    if total <= budget or not free:
+        return None
+    sorts = [supper_sorts(data, week, d, avoid) for d in range(7)]
+    names = [supper_names(week, d, sorts[d], chosen[d] and chosen[d]["sorts"]) for d in range(7)]
+    before_total = total
+    points, rng, suppers = 5 * (total - budget) + monotony(names), random.Random(week), list(factors["suppers"])
+    before = [dict(n) for n in names]
+    for _ in range(SEARCH_STEPS):
+        if total <= budget:
+            break
+        day, part = rng.choice(free), rng.choice(PARTS)
+        if len(sorts[day][part]) < 2:
+            continue
+        trial = {**names[day], part: rng.choice(list(sorts[day][part]))}
+        meals = suppers[:day] + [build_supper(data, sorts[day], trial)] + suppers[day + 1:]
+        value = shopping(data, plan["days"], {**factors, "suppers": meals})["total"]
+        score_now = 5 * max(0, value - budget) + monotony(names[:day] + [trial] + names[day + 1:])
+        if score_now <= points:  # gleich gut zählt auch, denn oft spart erst der zweite Tausch eine Packung
+            points, total, suppers, names[day] = score_now, value, meals, trial
+    if total >= before_total:
+        return None  # Ohne Ersparnis bleiben die Abende, wie sie sind.
+    return [{"own": False, "sorts": names[d]} if d in free and names[d] != before[d] else chosen[d] for d in range(7)]
+
+
+def swap_supper(data, week, day, reserve=0, rng=random):
+    """Eine andere Brotzeit für einen Abend: anderer Belag und möglichst auch anderes dazu, wenn es geht im Budget."""
+    plan, factors, avoid = data["plans"][week], portions(data, week), avoided(data)
+    sorts = supper_sorts(data, week, day, avoid)
+    chosen = (plan.get("supper") or [None] * 7)[day]
+    now = supper_names(week, day, sorts, chosen and chosen["sorts"])
+    around = [((plan.get("supper") or [None] * 7)[d] or {}).get("sorts") for d in range(7)]
+    around = [supper_names(week, d, supper_sorts(data, week, d, avoid), around[d]) for d in range(7)]
+    best, best_points = now, None
+    for _ in range(30):
+        trial = {part: rng.choice([n for n in sorts[part] if n != now[part]] or [now[part]]) for part in now if part != "brot"}
+        trial = {part: trial.get(part, now.get(part)) for part in PARTS if part in now}
+        if rng.random() < 0.5 and "brot" in now:
+            trial["brot"] = rng.choice(list(sorts["brot"]))
+        meals = factors["suppers"][:day] + [build_supper(data, sorts, trial)] + factors["suppers"][day + 1:]
+        total = shopping(data, plan["days"], {**factors, "suppers": meals})["total"]
+        points = (5 * max(0, total + reserve - data["settings"]["budget"])
+                  + monotony(around[:day] + [trial] + around[day + 1:]) + 3 * rng.random())
+        if best_points is None or points < best_points:
+            best, best_points = trial, points
+    return best
 
 
 def needed(data, days, factors):

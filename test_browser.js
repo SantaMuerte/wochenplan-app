@@ -132,7 +132,12 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
     assert.match(await day.innerText(), /Abends: /); assert.doesNotMatch(await page.locator("main .card").first().innerText(), /Mittags|Reste/); await page.evaluate(() => scrollTo(0, 0)); await shot("woche-mittags");
     await day.click(); const text = await page.locator("dialog").innerText();
     assert.match(text, /am Mittag/); assert.match(text, /Abends: [\s\S]*Zutaten für/); assert.doesNotMatch(text, /Reste|NaN|undefined|Kleinst/);
-    await page.locator("dialog h2").nth(1).scrollIntoViewIfNeeded(); await shot("brotzeit"); await page.click("[data-do=close]");
+    await page.locator("dialog h2").nth(1).scrollIntoViewIfNeeded(); 
+    const supper = () => page.locator("dialog h2:has-text('Brotzeit') + p").innerText(), first = await supper();
+    await page.click("[data-do=supper-swap]"); await page.waitForFunction((t) => document.querySelector("dialog").open && !document.querySelector("dialog").innerText.includes(t), first);
+    const second = await supper(); await shot("brotzeit"); await page.route("**/api/plan/supper", (r) => r.abort()); await page.click("[data-do=supper-swap]");
+    await page.waitForFunction(() => /Keine Verbindung/.test(document.querySelector("#toast").innerText)); assert.equal(await supper(), second); await page.unroute("**/api/plan/supper");
+    await page.click("[data-do=close]"); assert.ok((await day.innerText()).includes(second.slice(0, 20)));
     await page.click("[data-do=who]"); assert.equal(await page.getAttribute("[data-m=noon]", "aria-pressed"), "true"); await page.click("[data-do=close]");
 
     // Sicherung: anlegen, herunterladen, zurückholen vom Server und aus einer Datei
