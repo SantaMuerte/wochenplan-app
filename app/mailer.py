@@ -114,7 +114,7 @@ def plan_mail(data, week):
         '<!doctype html><html lang="de"><body style="margin:0;padding:20px;background:#ffffff;color:#16241c;'
         'font:16px/1.45 -apple-system,Segoe UI,Roboto,sans-serif"><div style="max-width:560px;margin:auto">'
         f'<h1 style="font-size:22px;margin:0 0 10px">{esc(subject)}</h1>'
-        f'<p style="display:inline-block;background:#ffdd3c;color:#16241c;padding:8px 12px;margin:0 0 14px;'
+        f'<p style="display:inline-block;background:{"#1f6b45" if diff >= 0 else "#b3261e"};color:#ffffff;padding:8px 12px;margin:0 0 14px;'
         f'font-weight:600">{esc(money)}</p>'
         f'<table style="border-collapse:collapse;width:100%">{"".join(rows)}</table>'
         f'{"".join(lists)}{button}</div></body></html>')

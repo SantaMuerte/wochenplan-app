@@ -546,7 +546,7 @@ const actions = {
       <ol><li>Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“.</li><li>Öffne die App einmal vom Home-Bildschirm, solange du Verbindung hast.</li><li>Öffne sie vor jedem Einkauf kurz mit Verbindung, damit der neueste Stand gespeichert ist.</li></ol>
       <p>Häkchen, die du ohne Netz setzt, werden übertragen, sobald die App den Server wieder erreicht.</p>`
     : `<p>iPhones speichern eine App nur, wenn sie über eine sichere Adresse mit https geöffnet wird. Diese Adresse hier ist nur im Heimnetz und ohne https.</p>
-      <p>Die Lösung ist Tailscale auf dem Unraid-Server und auf dem iPhone. Die Schritte stehen in der Anleitung unter „Offline im Laden“. Danach öffnest du die App über die Adresse, die mit https beginnt.</p>`),
+      <p>Die Lösung ist Tailscale auf dem Unraid-Server und auf dem iPhone. Die Schritte stehen in der <a href="https://github.com/SantaMuerte/wochenplan-app/blob/main/ANLEITUNG.md#2-einkaufsliste-offline-im-laden" target="_blank" rel="noopener">Anleitung unter „Einkaufsliste offline im Laden“</a>. Danach öffnest du die App über die Adresse, die mit https beginnt.</p>`),
 
   base: () => { form = structuredClone(state.base); open("Grundeinkauf", `<form data-form="base"><p class="soft">Mengen, wenn alle die ganze Woche da sind.</p><h3>Jede Woche</h3>${rowsHtml("main")}<h3>Nachkauf zur Wochenmitte</h3>${rowsHtml("mid")}${save}</form>`); },
   articles: () => open("Artikel und Preise", `<p class="soft">Artikel im Vorrat, zum Beispiel aus dem Großmarkt, stehen nicht auf der Einkaufsliste und kosten nichts.</p>

@@ -1,6 +1,6 @@
 :root {
   --bg: #f3f6f4; --card: #fff; --ink: #16241c; --soft: #566459; --line: #dbe3dd;
-  --green: #1f6b45; --on-green: #fff; --pale: #e2eee7; --tag: #ffdd3c; --tag-ink: #16241c; --red: #b3261e;
+  --green: #1f6b45; --on-green: #fff; --pale: #e2eee7; --red: #b3261e;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #101713; --card: #19221d; --ink: #e8efea; --soft: #a0b0a6; --line: #2c3a32;
@@ -32,7 +32,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .arrow { width: 46px; height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 20px; }
 
 /* Preisschild wie am Regal */
-.price { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; background: var(--tag); color: var(--tag-ink); padding: 10px 14px; margin: 16px 0; border-radius: 4px; }
+.price { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; background: var(--green); color: var(--on-green); padding: 10px 14px; margin: 16px 0; border-radius: 4px; }
 .price b { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .price span { font-size: 15px; text-align: right; }
 .price.over { background: var(--red); color: var(--bg); }

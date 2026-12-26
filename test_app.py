@@ -122,6 +122,11 @@ class T(unittest.TestCase):
         self.assertIn("vollkornbrot", [i["a"] for i in d["recipes"][rid]["items"]]); self.assertFalse(d["recipes"][rid]["active"])
         self.assertEqual((d["fixed"][0]["price"], d["version"]), (20, app.DATA_VERSION))
 
+    def test_mail_shows_budget_in_color(self):
+        wk = "2027-01-04"; self.app.create(wk); total = self.app.view(wk)["shopping"]["total"]
+        for budget, color in ((total, "#1f6b45"), (total - 1, "#b3261e")):
+            self.d["settings"]["budget"] = budget; self.assertIn("background:" + color, mailer.plan_mail(self.d, wk)[2])
+
     def test_everything_disliked(self):
         for r in self.d["recipes"].values(): r["active"] = False
         self.assertEqual(self.app.create("2027-01-04")["days"], [""] * 7); self.app.view("2027-01-04")
