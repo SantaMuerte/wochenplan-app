@@ -8,7 +8,7 @@ import ssl
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
-from planner import DAYS, lunches, portions, shopping, warm_meal
+from planner import DAYS, at, lunches, portions, shopping, warm_meal
 
 
 class MailError(Exception):
@@ -53,6 +53,7 @@ def send(mail, password, subject, text, html_text=None):
 
 def plan_mail(data, week):
     """(Betreff, Text, HTML) für den Plan einer Woche."""
+    data = at(data, week)
     plan, recipes = data["plans"][week], data["recipes"]
     factors = portions(data, week)
     shop, budget = shopping(data, plan["days"], factors, plan["extras"]), data["settings"]["budget"]
@@ -73,10 +74,14 @@ def plan_mail(data, week):
         name = recipe["name"] if recipe else ("Kein Gericht geplant" if here[i] else "Niemand da")
         if recipe and here[i] != everyone:
             name += f" (für {here[i]})"
-        text.append(f"{DAYS[i][:2]}: {name} ({label.lower()}: {second[i]})")
+        if second[i] == "Brotzeit" and factors["supper_cost"]:  # nichts vorgegeben, steht einmal unten auf der Liste
+            extra = ""
+        else:
+            extra = f"{label}: {second[i]}"
+        text.append(f"{DAYS[i][:2]}: {name}" + (f" ({label.lower()}: {second[i]})" if extra else ""))
         rows.append(f'<tr><td style="padding:7px 14px 7px 0;color:#5c6a62;vertical-align:top">{DAYS[i]}</td>'
                     f'<td style="padding:7px 0;font-weight:600">{esc(name)}'
-                    f'<div style="font-weight:400;font-size:14px;color:#5c6a62">{label}: {esc(second[i])}</div></td></tr>')
+                    f'<div style="font-weight:400;font-size:14px;color:#5c6a62">{esc(extra)}</div></td></tr>')
     lists = []
 
     def add(title, items):
@@ -100,11 +105,15 @@ def plan_mail(data, week):
     add("Einkaufsliste", [r for r in shop["main"] if not r["stock"] and not r.get("staple")])
     add("Grundzutaten, nur wenn sie knapp werden", [{**r, "cat": ""} for r in shop["main"] if r.get("staple") and not r["stock"]])
     add("Nachkauf zur Wochenmitte", [r for r in shop["mid"] if not r["stock"]])
-    add("Außerdem", shop["fixed"] + shop["extras"])
+    add("Außerdem", [{**r, "qty": f"für etwa {euro(r['price'])}"} for r in shop["supper"]] + shop["fixed"] + shop["extras"])
     stock = sorted({r["name"] for r in shop["main"] + shop["mid"] if r["stock"]})
     if stock:
         text += ["", "Aus dem Vorrat: " + ", ".join(stock)]
         lists.append(f'<p style="color:#5c6a62">Aus dem Vorrat: {esc(", ".join(stock))}</p>')
+    if shop["stocked"]:
+        names = ", ".join(f"{r['name']} {r['qty']}" for r in shop["stocked"])
+        text += ["", "Vom Monatsvorrat: " + names]
+        lists.append(f'<p style="color:#5c6a62">Vom Monatsvorrat: {esc(names)}</p>')
     link = data["settings"]["mail"]["url"]
     button = ""
     where = "" if link.startswith("https") else " (nur im Heimnetz)"

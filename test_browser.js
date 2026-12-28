@@ -1,4 +1,4 @@
-// Browsertest: node test_browser.js (braucht Playwright mit Chromium). Startet einen eigenen Server mit leeren Daten.
+// Browsertest: node test_browser.js (braucht Playwright mit Chromium und für die KI das Paket aus app/requirements.txt, PYTHON=... wählt ein anderes Python). Startet einen eigenen Server mit leeren Daten.
 const { chromium, devices } = require(process.env.PLAYWRIGHT || "playwright");
 const { spawn } = require("child_process");
 const assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path");
@@ -7,7 +7,19 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wp-"));
-  const server = spawn("python3", [path.join(__dirname, "app/app.py")], { env: { ...process.env, DATA_DIR: dir, PORT, TZ: "Europe/Berlin", https_proxy: "http://127.0.0.1:9", HTTPS_PROXY: "http://127.0.0.1:9" }, stdio: ["ignore", "ignore", "pipe"] });
+  // Nachgestellte Anthropic-Schnittstelle: beantwortet den Bon und die Auswertung
+  const asked = [], receipt = { readable: true, shop: "Selgros Cash & Carry", date: "2026-12-28", total: 20, items: [
+    { text: "HAFERFL. 5KG", price: 8.5, count: 1, amount: 5000, article: "haferflocken" }, { text: "REIS <b>BASMATI</b>", price: 9.5, count: 1, amount: 0, article: "reis" }, { text: "TRAGETASCHE", price: 0.5, count: 1, amount: 0, article: "" }] };
+  const report = { summary: "Gerichte mit Reis kommen gut an.", dishes: [["Reispfanne mit Möhren", "Ihr mögt Reis."], ["Möhrenreis <img src=x>", "Geht schnell."]].map(([name, why]) => ({ name, why, kind: "veg", side: "reis", minutes: 25, steps: "Reis kochen, Möhren braten.", items: [{ article: "reis", amount: 350, optional: false }, { article: "moehren", amount: 600, optional: false }] })) };
+  const claude = require("http").createServer((q, a) => {
+    let raw = ""; q.on("data", (d) => { raw += d; }); q.on("end", () => {
+      const body = raw ? JSON.parse(raw) : null; asked.push(body); a.setHeader("Content-Type", "application/json");
+      if (!body) return a.end(JSON.stringify({ id: "claude-haiku-5-5", type: "model", display_name: "x", created_at: "2026-01-01T00:00:00Z" }));
+      const text = JSON.stringify(body.messages[0].content[0].type === "image" ? receipt : report);
+      a.end(JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 9000, output_tokens: 2000 } }));
+    });
+  }).listen(PORT + 1, "127.0.0.1");
+  const server = spawn(process.env.PYTHON || "python3", [path.join(__dirname, "app/app.py")], { env: { ...process.env, DATA_DIR: dir, PORT, ANTHROPIC_BASE_URL: `http://127.0.0.1:${PORT + 1}`, NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1", TZ: "Europe/Berlin", https_proxy: "http://127.0.0.1:9", HTTPS_PROXY: "http://127.0.0.1:9" }, stdio: ["ignore", "ignore", "pipe"] });
   let log = ""; server.stderr.on("data", (d) => { log += d; });
   const browser = await chromium.launch();
   try {
@@ -72,7 +84,7 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
     // Update ohne Service Worker: Das Handy hat noch einen Stand aus der ersten Version, jeder Reiter muss starten
     const old = JSON.parse(fs.readFileSync(path.join(__dirname, "testdaten/version1.json"), "utf8"));
     const plain = await browser.newContext({ ...phone, locale: "de-DE", serviceWorkers: "block" });
-    for (const [tab, broken] of [["mehr"], ["woche"], ["einkauf"], ["rezepte"], ["mehr", true]]) {
+    for (const [tab, broken] of [["mehr"], ["woche"], ["einkauf"], ["rezepte"], ["auswertung"], ["mehr", true]]) {
       const p = await plain.newPage();
       p.on("pageerror", (e) => errors.push(`${tab}: ${e.message}`));
       await p.addInitScript(({ tab, old, broken }) => {
@@ -128,16 +140,49 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
     await page.click("[data-do=warm]"); await page.locator("[name=warm][value=noon]").check(); await shot("warm");
     await page.locator("[data-form=warm] .btn.main").click(); await page.waitForFunction(() => !document.querySelector("dialog").open);
     assert.match(await page.locator("[data-do=warm]").innerText(), /Mittags, abends gibt es Brotzeit/);
-    await page.click("[data-tab=woche]"); const day = page.locator(".day").nth(2);
-    assert.match(await day.innerText(), /Abends: /); assert.doesNotMatch(await page.locator("main .card").first().innerText(), /Mittags|Reste/); await page.evaluate(() => scrollTo(0, 0)); await shot("woche-mittags");
-    await day.click(); const text = await page.locator("dialog").innerText();
-    assert.match(text, /am Mittag/); assert.match(text, /Abends: [\s\S]*Zutaten für/); assert.doesNotMatch(text, /Reste|NaN|undefined|Kleinst/);
-    await page.locator("dialog h2").nth(1).scrollIntoViewIfNeeded(); 
-    const supper = () => page.locator("dialog h2:has-text('Brotzeit') + p").innerText(), first = await supper();
-    await page.click("[data-do=supper-swap]"); await page.waitForFunction((t) => document.querySelector("dialog").open && !document.querySelector("dialog").innerText.includes(t), first);
-    const second = await supper(); await shot("brotzeit"); await page.route("**/api/plan/supper", (r) => r.abort()); await page.click("[data-do=supper-swap]");
-    await page.waitForFunction(() => /Keine Verbindung/.test(document.querySelector("#toast").innerText)); assert.equal(await supper(), second); await page.unroute("**/api/plan/supper");
-    await page.click("[data-do=close]"); assert.ok((await day.innerText()).includes(second.slice(0, 20)));
+    const dialog = page.locator("dialog"), closed = () => page.waitForFunction(() => !document.querySelector("dialog").open), main = () => page.locator("main").innerText();
+    const fits = async (what) => { for (const width of [320, 390]) { await page.setViewportSize({ width, height: 700 }); assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth), `${what} bei ${width} px zu breit`); } };
+    const clean = (text) => assert.doesNotMatch(text, /NaN|undefined|null|\[object|<b>/);
+    await page.click("[data-do=supper]"); await fits("Brotzeit"); await shot("brotzeit"); await page.fill("[name=own]", "28,5"); await page.locator("[data-form=supper] .btn.main").click(); await closed();
+    assert.match(await page.locator("[data-do=supper]").innerText(), /Eigener Betrag, 28,50/);
+    await page.click("[data-tab=woche]"); await page.waitForSelector(".day"); const day = page.locator(".day").nth(2);
+    assert.doesNotMatch(await page.locator("main .card").first().innerText(), /Abends|Mittags|Reste/); assert.match(await main(), /was ihr mögt[\s\S]*eingeplant/); clean(await main()); await page.evaluate(() => scrollTo(0, 0)); await shot("woche-mittags");
+    await day.click(); const text = await dialog.innerText(); assert.match(text, /am Mittag/); assert.doesNotMatch(text, /Reste|Abends|Kleinst/); clean(text);
+    await page.locator("dialog [data-v=gut]").click(); await page.waitForFunction(() => document.querySelector("dialog [data-v=gut]").getAttribute("aria-pressed") === "true"); await fits("Tag"); await shot("tag"); await page.click("[data-do=close]");
+
+    // Einkauf erledigt und zurück
+    await page.click("[data-tab=einkauf]"); assert.match(await main(), /Brotzeit[\s\S]*nach Wahl/);
+    await page.locator("[data-do=shop-done]").click(); await page.waitForSelector("text=Der Einkauf ist erledigt"); assert.ok((await seen()).plan.done); await shot("erledigt");
+    await page.locator("[data-do=shop-done]").click(); await page.waitForSelector("[data-do=shop-done].main"); assert.equal((await seen()).plan.done, "");
+
+    // Einkauf von Hand
+    await page.locator("main [data-do=buy]").click(); await page.fill("[data-b=shop]", "Lidl"); await page.fill("[data-b=total]", "87,40"); await fits("Einkauf"); await page.locator("[data-form=buy] .btn.main").click(); await closed();
+    await page.waitForFunction(() => /Laut Kassenbon bezahlt: 87,40/.test(document.querySelector("main").innerText));
+
+    // KI-Zugang, Guthaben, Kassenbon mit Kontrolle, Monatsvorrat
+    const photo = path.join(dir, "bon.png"); await page.locator("main h1").screenshot({ path: photo });
+    await page.locator("main [data-receipt]").setInputFiles(photo); await page.waitForSelector("[data-form=ai]"); await fits("KI-Zugang"); await shot("ki-zugang");
+    await page.fill("[name=key]", "sk-ant-api03-nur-ein-test"); await page.locator("[data-form=ai] .btn.main").click(); await closed();
+    await page.click("[data-tab=auswertung]"); await page.click("[data-do=credit]"); await page.fill("[name=usd]", "5"); await page.locator("[data-form=topup] .btn.main").click(); await page.waitForFunction(() => /5,00/.test(document.querySelector("dialog").innerText)); await fits("Guthaben"); await page.click("[data-do=close]");
+    await page.locator("main [data-receipt]").setInputFiles(photo); await page.waitForSelector("text=Stimmt das so?"); assert.match(asked.at(-1).messages[0].content[0].source.media_type, /jpeg/);
+    assert.equal(await page.inputValue("[data-b=shop]"), "Selgros"); assert.equal(await page.inputValue("[data-b=kind]"), "vorrat"); assert.match(await dialog.innerText(), /zusammen 18,50[\s\S]*stehen 20,00/); assert.equal(await page.locator("dialog .guess").count(), 1); assert.match(await dialog.innerText(), /REIS <b>BASMATI<\/b>/);
+    assert.equal((await (await fetch(`${URL_}/api/state`)).json()).buys.length, 1); await fits("Kassenbon"); await page.setViewportSize({ width: 390, height: 1500 }); await shot("kassenbon"); await page.setViewportSize({ width: 390, height: 700 });
+    await page.locator("[data-bi=n]").nth(1).fill("10000"); await page.locator("[data-bi=price]").nth(2).fill("2"); await page.locator("[data-form=buy] .btn.main").click(); await closed();
+    const now = await (await fetch(`${URL_}/api/state`)).json(); assert.deepEqual(now.stock.map((x) => [x.a, x.n]), [["haferflocken", 5000], ["reis", 10000]]); assert.equal(now.buys.find((b) => b.kind === "vorrat").items[2].price, 2); assert.ok(now.ai.spent > 0);
+    await page.click("[data-tab=einkauf]"); await page.click("#next, [data-do=next]").catch(() => {}); clean(await main()); await page.evaluate(() => scrollTo(0, 1e6)); await shot("einkauf-ende");
+    await page.click("[data-tab=mehr]"); await page.click("[data-do=bulk]"); await page.locator("[name=on]").check(); await page.locator("[data-form=bulk] .btn.main").click(); await page.waitForSelector("text=Vergleich pro Monat"); clean(await dialog.innerText()); await fits("Großmarkt"); await page.setViewportSize({ width: 390, height: 1100 }); await shot("grossmarkt"); await page.setViewportSize({ width: 390, height: 700 });
+    await page.locator("dialog [data-do=bulk-price]").first().click(); await fits("Großmarktpreis"); await page.fill("[name=price]", "7"); await page.selectOption("[name=tax]", "7"); await page.locator("[data-form=bulkPrice] .btn.main").click(); await page.waitForSelector("text=Vergleich pro Monat");
+    await page.locator("dialog [data-do=stock]").first().click(); await page.fill("[name=n]", "4000"); await page.locator("[data-form=stock] .btn.main").click(); await page.waitForSelector("text=Vergleich pro Monat"); await page.click("[data-do=close]");
+    await page.click("[data-do=buys]"); await page.locator("dialog [data-do=buy-show]").first().click(); clean(await dialog.innerText().then((t) => t.replace("<b>", ""))); await fits("Einkauf ansehen"); await page.click("[data-do=close]");
+
+    // Auswertung: bewerten, auswerten lassen, Vorschlag annehmen und ablehnen
+    await page.click("[data-tab=auswertung]"); while (await page.locator("main .rate").count() && (await page.locator("main .taste").count()) && (await (await fetch(`${URL_}/api/state`)).json().then((s) => Object.keys(s.ratings).length)) < 2) { const n = await page.locator("main .rate").count(); await page.locator("main .rate [data-v=gut]").first().click(); await page.waitForFunction((n) => document.querySelectorAll("main .rate").length < n, n); }
+    for (const [i, value] of [[0, "schlecht"], [1, "ok"], [2, "gut"]]) await post("rate", { id: Object.keys(now.recipes)[i], value });
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await page.waitForSelector("[data-do=report]:enabled"); await page.click("[data-do=report]"); await page.waitForSelector("text=kommen gut an");
+    assert.doesNotMatch(JSON.stringify(asked.at(-1)), /Person 1/); assert.equal(await page.locator("[data-do=proposal]").count(), 2); clean(await main()); await page.setViewportSize({ width: 390, height: 2000 }); await page.evaluate(() => scrollTo(0, 0)); await shot("auswertung"); await page.setViewportSize({ width: 390, height: 700 });
+    await page.locator("[data-do=proposal]").first().click(); clean(await dialog.innerText()); await fits("Vorschlag"); await page.click("[data-do=proposal-yes]"); await closed(); await page.locator("[data-do=proposal]").first().click(); await page.click("[data-do=proposal-no]"); await closed(); assert.equal(await page.locator("[data-do=proposal]").count(), 0);
+    const after = await (await fetch(`${URL_}/api/state`)).json(); assert.equal(Object.keys(after.recipes).length, Object.keys(now.recipes).length + 1); assert.doesNotMatch(JSON.stringify(after), /nur-ein-test/);
+    await page.click("[data-tab=woche]"); await page.waitForSelector(".day");
     await page.click("[data-do=who]"); assert.equal(await page.getAttribute("[data-m=noon]", "aria-pressed"), "true"); await page.click("[data-do=close]");
 
     // Sicherung: anlegen, herunterladen, zurückholen vom Server und aus einer Datei
@@ -164,9 +209,10 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
       assert.ok(need <= room, `Nährwerttabelle bei ${width} px: ${need} > ${room}`);
       if (process.env.SHOT && width === 320) { await page.locator("table.nutri").scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT }); }
       await page.click("[data-do=close]");
-      for (const tab of ["woche", "einkauf", "rezepte", "mehr"]) {
+      for (const tab of ["woche", "einkauf", "rezepte", "auswertung", "mehr"]) {
         await page.click(`[data-tab=${tab}]`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tab} bei ${width} px zu breit`);
+        assert.ok(await page.evaluate(() => [...document.querySelectorAll("nav button")].every((b) => b.scrollWidth <= b.clientWidth)), `Reiter bei ${width} px zu breit`);
       }
     }
 
@@ -175,5 +221,5 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
     await page.waitForTimeout(500);
     assert.equal(log, ""); assert.deepEqual(errors, []);
     console.log("Browsertest bestanden");
-  } finally { await browser.close(); server.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { await browser.close(); server.kill(); claude.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });

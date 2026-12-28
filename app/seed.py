@@ -238,6 +238,16 @@ Reispfanne mit Hackfleisch und Weißkohl|fleisch|reis|45|9,10,11,12,1,2,3|hackfl
 Apfel-Hafer-Auflauf, vorher Möhrensticks|suess|hafer|50||haferflocken 500, aepfel 1200, milch 1000, eier 4, zucker 40, moehren? 400|Apfelwürfel, Haferflocken, Milch, Eier, Zucker und Zimt mischen und bei 180 °C 35 Minuten backen.|Möhren dünsten statt roh geben.
 Zucchini-Reis-Auflauf mit Tomaten|veg|reis|55|6,7,8,9|zucchini 4, reis 500, tomaten_gehackt 2, eier 4, reibekaese 200, zwiebeln 200, oel 30|Reis knapp garen. Zucchini und Zwiebeln anbraten, mit Reis, Tomaten und Eiern mischen, Käse darüber und bei 180 °C 30 Minuten backen.|Zucchini weich garen.
 Nudeln mit Tomaten-Kichererbsen-Soße|veg|nudeln|30||nudeln 1000, kichererbsen 2, tomaten_passiert 3, moehren? 300, zwiebeln 200, oel 40|Zwiebeln und fein gewürfelte Möhren anbraten, Tomaten dazu und 15 Minuten köcheln. Kichererbsen zur Hälfte zerdrücken und unterrühren.|Alle Kichererbsen zerdrücken, Nudeln klein schneiden.
+Kartoffelpfanne mit Ei und Erbsen|veg|kartoffeln|30||kartoffeln 2200, eier 8, tk_erbsen 750, zwiebeln 200, oel 50|Kartoffeln in kleine Würfel schneiden und in Öl 15 Minuten goldbraun braten. Zwiebeln und Erbsen dazu und 5 Minuten mitbraten. Verquirlte Eier darübergeben und fest stocken lassen.|
+Hähnchen mit Brokkoli und Reis|fleisch|reis|30||haehnchenbrust 500, tk_brokkoli 1000, reis 600, zwiebeln 100, oel 40, bruehe 10|Reis kochen. Fleisch in Streifen durchbraten und herausnehmen. Zwiebeln und Brokkoli mit etwas Brühe 8 Minuten dünsten, Fleisch wieder dazugeben und mit Reis servieren.|
+Nudeln mit Hackfleisch und Erbsen|fleisch|nudeln|25||nudeln 900, hackfleisch 500, tk_erbsen 750, tomaten_passiert 1, zwiebeln 200, oel 10|Hackfleisch mit Zwiebeln krümelig durchbraten. Tomaten und Erbsen dazu und 8 Minuten köcheln. Mit den gekochten Nudeln mischen.|
+Reispfanne mit Bohnen und Mais|veg|reis|25||reis 600, kidneybohnen 2, mais 1, tomaten_gehackt 1, paprika? 2, zwiebeln 200, oel 40|Reis kochen. Zwiebeln und Paprika anbraten, Tomaten, Bohnen und Mais dazu und 8 Minuten köcheln. Reis unterheben und mild würzen.|
+Rührei mit Spinat und Kartoffeln|veg|kartoffeln|30||eier 12, tk_rahmspinat 1000, kartoffeln 2000, oel 30|Kartoffeln kochen und Spinat erwärmen. Eier verquirlen, salzen und in Öl ganz stocken lassen.|
+Bohnenpfanne mit Tomaten und Kartoffeln|veg|kartoffeln|30||kartoffeln 2000, weisse_bohnen 3, tomaten_gehackt 2, zwiebeln 200, oel 50|Kartoffelwürfel in Öl 15 Minuten braten. Zwiebeln kurz mitbraten, Tomaten und Bohnen dazu und 8 Minuten köcheln.|
+Fischstäbchen mit Ofenkartoffeln und Gurkensalat|fisch|kartoffeln|40||fischstaebchen 2, kartoffeln 2000, gurke 2, oel 50, essig 30|Kartoffelspalten mit Öl bei 200 °C 30 Minuten backen, Fischstäbchen die letzten 15 Minuten mitbacken. Gurke in Scheiben mit Essig und Öl anmachen.|
+Hafer-Pfannkuchen mit Apfelmus|suess|hafer|30||haferflocken 300, mehl 150, eier 5, milch 750, apfelmus 2, oel 40|Haferflocken in der Milch 10 Minuten quellen lassen. {150 g} Mehl und Eier unterrühren und kleine Pfannkuchen backen. Mit Apfelmus servieren.|
+Couscous-Salat mit Kichererbsen und Gurke|veg|couscous|20||couscous 600, kichererbsen 2, gurke 1, tomaten? 500, paprika? 2, zitrone 1, oel 60, bruehe 15|Couscous mit heißer Brühe quellen lassen. Gemüse klein schneiden, mit Kichererbsen, Öl und Zitronensaft untermischen.|
+Nudelsuppe mit Gemüse und Ei|veg|nudeln|30||nudeln 500, suppengruen 1, tk_erbsen_moehren 750, eier 8, vollkornbrot 1, oel 20, bruehe 40|Suppengrün würfeln und anbraten, {2000 ml} Brühe dazu und 10 Minuten kochen. Nudeln und Gemüse 10 Minuten mitgaren. Hartgekochte Eier und Brot dazu.|
 """
 
 
@@ -268,7 +278,7 @@ LUNCHES = [
     ("Vollkornbrot mit Nussmus, Banane und Möhrensticks", ["vollkornbrot", "nussmus", "bananen", "moehren"]),
 ]
 
-# Brotzeit am Abend, wenn es mittags warm gibt: von jedem Baustein eine Sorte, jeden Tag eine andere.
+# Bausteine einer Brotzeit. Aus ihren Preisen wird der Mittelwert für den Abend berechnet, vorgegeben wird keine.
 # Mengen für 4,2 Erwachsenenportionen. Baustein | Sorte | Zutaten | Monate ("" = immer)
 # "belag_ohne" springt ein, wenn Käse nicht geht.
 _SUPPER = """
@@ -459,6 +469,8 @@ V2_RECIPES = {"r40": "f28d270b40"}
 # Mit Datenversion 6 dazugekommene Artikel und Rezepte.
 V6_ARTICLES = ["salami", "maiswaffeln", "brezeln", "cracker"]
 V6_RECIPES = [f"r{i}" for i in range(44, 61)]
+# Mit Datenversion 7 kamen einfache, schnelle Gerichte dazu.
+V7_RECIPES = [f"r{i}" for i in range(61, 71)]
 
 
 # Brotzeiten aus Version 0.3.3. Hat jemand für eine Woche schon eingekauft, bleiben sie dort stehen.

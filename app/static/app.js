@@ -1,6 +1,8 @@
 "use strict";
 const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 const KINDS = { veg: "Vegetarisch", fleisch: "Mit Fleisch", fisch: "Fisch", suess: "Süß" };
+const TASTE = { gut: "Lecker", ok: "Geht so", schlecht: "Schmeckt nicht" };
+const BILLING = "https://platform.claude.com/spending/billing";
 const AVOID = { laktose: "keine Laktose", milcheiweiss: "kein Kuhmilcheiweiß" };
 const WARM = { noon: "Mittags", evening: "Abends" };
 const SIZES = { erwachsen: "Erwachsen", schulkind: "Schulkind", kleinkind: "Kleinkind" };
@@ -10,6 +12,7 @@ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const view = $("#view"), sheet = $("#sheet"), toastBox = $("#toast");
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const euro = (n) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+const usd = (n) => n && n < 0.01 ? "unter 1 Cent ($)" : n.toLocaleString("de-DE", { style: "currency", currency: "USD" });
 const num = (n) => String(n).replace(".", ",");
 // Menge fürs Kochen: g und ml auf 5 oder 10 gerundet, Stückzahlen bis 3 auf Viertel.
 function amount(n, unit) {
@@ -22,14 +25,16 @@ function amount(n, unit) {
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* Speicher voll oder gesperrt */ } };
 // Nach einem Update kann der gespeicherte Stand noch aus einer älteren Version stammen: fehlende Felder ergänzen.
-const complete = (s) => s && { fixed: [], nutrition: {}, portions: {}, dislikes: [], auto_state: {}, avoid: [], avoided: [], markets: {}, price_state: {}, backups: [], ...s };
+const complete = (s) => s && { fixed: [], nutrition: {}, portions: {}, dislikes: [], auto_state: {}, avoid: [], avoided: [], markets: {}, price_state: {}, backups: [], ratings: {}, eaten: {}, stock: [], buys: [], months: [], bulk_rows: [], ...s,
+  insights: { reports: [], proposals: [], ...s.insights }, ai: { spent: 0, month: 0, left: null, topups: [], calls: [], ...s.ai },
+  settings: { ...s.settings, bulk: { on: false, name: "Selgros", ...s.settings?.bulk }, ai: { model: "", auto: true, ...s.settings?.ai } } };
 let state = complete(load("state", null)), views = load("views", {}), queue = load("queue", []), synced = load("synced", 0);
 let tab = load("tab", "woche"), week = null, online = true, hideDone = load("hideDone", false), search = "";
 
 class Offline extends Error {}
 class ServerError extends Error {}
 async function api(path, body) {
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), /^(mail|backup)\//.test(path) ? 60000 : 6000);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), /^ai\//.test(path) ? 260000 : /^(mail|backup)\//.test(path) ? 60000 : 6000);
   let res;
   try {
     res = await fetch("/api/" + path, body === undefined ? { signal: stop.signal } : {
@@ -199,6 +204,8 @@ const pages = {
     if (!v) return header("Woche") + `<p class="empty">Diese Woche ist auf dem Gerät noch nicht gespeichert.</p>`;
     if (!v.plan) return header("Woche") + noPlan();
     const all = state.members.length, auto = state.auto_state, warm = warmAt(v), second = otherMeal(warm);
+    // Seit 0.4 gibt es abends nur noch einen Betrag. Ältere, schon eingekaufte Wochen haben feste Brotzeiten.
+    const supper = v.shopping.supper?.[0], free = warm === "noon" && !v.suppers?.some(Boolean);
     const days = v.plan.days.map((id, i) => {
       const r = state.recipes[id], here = v.people[warm][i], date = dateOf(week, i);
       const without = r ? r.items.filter((x) => x.opt && gone(x)).map((x) => state.articles[x.a]?.name) : [];
@@ -208,13 +215,14 @@ const pages = {
         ${here && here !== all ? `<span class="badge">für ${here}</span>` : ""}
         ${r?.items.some((x) => !x.opt && !cooked(x)) ? `<span class="soft"><b>Nicht für alle verträglich</b>, für eine Zutat fehlt der Ersatz</span>` : ""}
         ${without.length ? `<span class="soft">Ohne ${esc(without.join(", "))}</span>` : ""}
-        <span class="soft">${WARM[second]}: ${esc(v.lunches[i])}${v.people[second][i] && v.people[second][i] !== all ? ` (für ${v.people[second][i]})` : ""}</span></span></button>`;
+        ${free && v.people[second][i] === v.people[warm][i] ? "" : `<span class="soft">${WARM[second]}: ${esc(v.lunches[i])}${v.people[second][i] && v.people[second][i] !== all ? ` (für ${v.people[second][i]})` : ""}</span>`}</span></button>`;
     }).join("");
     return `${header("Woche")}
       ${auto.error ? `<p class="net off">Der Mailversand hat nicht geklappt: ${esc(auto.error)}</p>` : ""}
       ${online ? "" : netLine()}${priceTag(v)}
       ${state.avoid_known === false ? `<p class="net off">Verträgt bei euch jemand keine Laktose oder kein Kuhmilcheiweiß? <button class="btn" data-do="members">Einstellen</button></p>` : ""}
       <div class="card">${days}</div>
+      ${supper ? `<p class="soft">Abends gibt es Brotzeit, was ihr mögt. Dafür sind ${euro(supper.price)} eingeplant.</p>` : ""}
       <div class="row"><button class="btn" data-do="who">Wer ist da?</button>
         <button class="btn" data-do="again">Neu zusammenstellen</button>
         <button class="btn" data-do="send">Per Mail schicken</button></div>
@@ -232,7 +240,7 @@ const pages = {
     const buy = (rows) => rows.filter((r) => !r.stock);
     const row = (r) => done.has(r.key) && hideDone ? "" : `<label class="item ${done.has(r.key) ? "done" : ""}">
       <input type="checkbox" data-check="${esc(r.key)}" data-amount="${r.amount ?? ""}" ${done.has(r.key) ? "checked" : ""}>
-      <span class="nm">${esc(r.name)}<small>${esc([r.missing && !done.has(r.key) ? `noch ${r.missing}, insgesamt ${r.qty}` : r.qty, r.for?.filter((x) => x !== "Grundeinkauf").join(", "), r.check && "Zutaten auf Milch prüfen"].filter(Boolean).join(" · "))}</small></span>
+      <span class="nm">${esc(r.name)}<small>${esc([r.missing && !done.has(r.key) ? `noch ${r.missing}, insgesamt ${r.qty}` : r.qty, r.for?.filter((x) => x !== "Grundeinkauf").join(", "), r.key === "s:brotzeit" && "Brot, Belag, Gemüse und Knabberei nach Wahl", r.check && "Zutaten auf Milch prüfen"].filter(Boolean).join(" · "))}</small></span>
       <span class="pr">${r.price ? euro(r.price) : ""}</span>
       ${r.id ? `<button data-do="drop-extra" data-id="${esc(r.id)}" aria-label="${esc(r.name)} löschen">✕</button>` : ""}</label>`;
     const groups = (rows) => {
@@ -243,20 +251,28 @@ const pages = {
       }).join("");
     };
     const fresh = buy(s.main).filter((r) => !r.staple), staples = buy(s.main).filter((r) => r.staple), fixed = s.fixed || [];
-    const all = [...buy(s.main), ...buy(s.mid), ...fixed, ...s.extras], count = all.filter((r) => done.has(r.key)).length;
+    const supper = s.supper || [], paid = s.shares || [], stocked = s.stocked || [];
+    const all = [...buy(s.main), ...buy(s.mid), ...supper, ...fixed, ...s.extras], count = all.filter((r) => done.has(r.key)).length;
     const stock = [...new Set([...s.main, ...s.mid].filter((r) => r.stock).map((r) => r.name))];
     return `${header("Einkauf")}${netLine()}${priceTag(v)}
       <div class="meter"><i data-w="${all.length ? 100 * count / all.length : 0}"></i></div>
       <p class="soft">${count} von ${all.length} im Wagen</p>
+      ${v.paid != null ? `<p>Laut Kassenbon bezahlt: <b>${euro(v.paid)}</b></p>` : ""}
       <label class="check"><input type="checkbox" data-hide ${hideDone ? "checked" : ""}> Erledigtes ausblenden</label>
       ${groups(fresh)}
       ${staples.length ? `<h2>Grundzutaten</h2><p class="soft">So viel braucht ihr diese Woche. Hake ab, was noch reicht. Zum Preis zählt nur dieser Anteil, nicht die ganze Packung.</p><div class="card">${staples.map(row).join("")}</div>` : ""}
       ${buy(s.mid).length ? `<h2>Nachkauf zur Wochenmitte</h2>${groups(buy(s.mid))}` : ""}
       <h2>Außerdem</h2>
-      ${fixed.length + s.extras.length ? `<div class="card">${[...fixed, ...s.extras].map(row).join("")}</div>` : ""}
+      ${supper.length + fixed.length + s.extras.length ? `<div class="card">${[...supper, ...fixed, ...s.extras].map(row).join("")}</div>` : ""}
       <form data-form="extra"><div class="edit"><input name="name" placeholder="Zum Beispiel Windeln" aria-label="Artikel" maxlength="120" required>
         <input name="price" inputmode="decimal" placeholder="€" aria-label="Preis"><button class="btn" aria-label="Hinzufügen">+</button></div></form>
-      ${stock.length ? `<p class="soft">Aus dem Vorrat: ${esc(stock.join(", "))}</p>` : ""}`;
+      ${paid.length ? `<h2>Schon bezahlt</h2><p class="soft">Der Anteil dieser Woche an euren Großeinkäufen zählt oben mit.</p><div class="card">${paid.map((x) => `<div class="line"><span>${esc(x.name)}</span><span>${euro(x.price)}</span></div>`).join("")}</div>` : ""}
+      ${stocked.length ? `<p class="soft">Vom Monatsvorrat: ${esc(stocked.map((x) => `${x.name} ${x.qty}`).join(", "))}</p>` : ""}
+      ${stock.length ? `<p class="soft">Aus dem Vorrat: ${esc(stock.join(", "))}</p>` : ""}
+      <h2>Nach dem Einkauf</h2>
+      ${v.plan.done ? `<p>Der Einkauf ist erledigt. Die App ändert diese Woche nicht mehr von allein.</p><button class="btn" data-do="shop-done">Doch noch nicht erledigt</button>`
+        : `<p class="soft">Danach bleibt die Woche, wie sie ist, auch wenn sich Preise oder Vorlieben ändern. Von Hand kannst du weiter alles ändern.</p><button class="btn main" data-do="shop-done" data-on="1">Einkauf erledigt</button>`}
+      ${buyButtons()}`;
   },
 
   rezepte() {
@@ -270,6 +286,32 @@ const pages = {
         <span><span class="t">${esc(r.name)}</span><span class="soft">${KINDS[r.kind]}, ${r.minutes} Minuten${kcal(r)}${usable(r) ? "" : ", wird nicht eingeplant"}</span></span></button>`).join("") || `<p class="empty">&nbsp; Nichts gefunden.</p>`}</div>`;
   },
 
+  auswertung() {
+    const known = (id) => state.recipes[id], at = (id) => state.ratings[id]?.v, name = (id) => esc(known(id).name);
+    const times = (id) => state.eaten[id] ? `${state.eaten[id].n}× gegessen` : "noch nicht gegessen";
+    const list = (v) => Object.keys(state.ratings).filter((id) => at(id) === v && known(id)).sort((a, b) => (state.eaten[b]?.n || 0) - (state.eaten[a]?.n || 0));
+    const rows = (ids) => `<div class="card">${ids.map((id) => `<button class="link" data-do="recipe" data-id="${esc(id)}"><span>${name(id)}<span class="soft">${times(id)}</span></span></button>`).join("")}</div>`;
+    const open_ = Object.keys(state.eaten).filter((id) => known(id) && !at(id)).sort((a, b) => state.eaten[b].last.localeCompare(state.eaten[a].last)).slice(0, 7);
+    const good = list("gut"), flops = list("schlecht"), { reports, proposals, error } = state.insights, last = reports.at(-1), m = state.months[0], ai = state.ai, key = state.settings.ai.has_key;
+    const rated = Object.keys(state.ratings).length;
+    return `<h1>Auswertung</h1>
+      ${open_.length ? `<h2>Wie hat es geschmeckt?</h2><div class="card">${open_.map((id) => `<div class="rate"><b>${name(id)}</b><span class="soft"> am ${when(state.eaten[id].last)}</span>${tasteButtons(id)}</div>`).join("")}</div>`
+        : rated ? "" : `<p class="empty">Hier erscheinen eure Gerichte, sobald der erste geplante Tag vorbei ist. Bewerten kannst du auch jedes Rezept und jeden Tag im Plan.</p>`}
+      ${good.length ? `<h2>Lieblingsgerichte</h2>${rows(good.slice(0, 10))}` : ""}
+      ${flops.length ? `<h2>Schmeckt uns nicht</h2><p class="soft">Diese Gerichte plant die App nicht mehr ein.</p>${rows(flops.slice(0, 10))}` : ""}
+      ${m ? `<h2>Ausgaben</h2><div class="card">${state.months.filter((x, i) => !i || x.total).map((x) => `<div class="line sum"><span>${new Date(x.month + "-15T12:00").toLocaleDateString("de-DE", { month: "long", year: "numeric" })}</span><span>${euro(x.total)} von ${euro(x.budget)}</span></div>${Object.entries(x.shops).sort((a, b) => b[1] - a[1]).map(([shop, sum]) => `<div class="line"><span>${esc(shop)}</span><span>${euro(sum)}</span></div>`).join("")}`).join("")}
+        ${state.buys.length ? `<button class="link" data-do="buys"><span>Alle Einkäufe ansehen</span></button>` : ""}</div>
+      <p class="soft">Gezählt wird, was du als Kassenbon oder Einkauf einträgst.</p>${buyButtons()}` : ""}
+      <h2>Monatsauswertung</h2>
+      ${last ? `<div class="card pad"><p>${esc(last.text)}</p><p class="soft">Vom ${when(last.at)}, Kosten ${usd(last.usd)}</p></div>` : `<p class="soft">Einmal im Monat schaut sich Claude eure Bewertungen an, beschreibt, was gut ankommt, und schlägt neue Gerichte vor.</p>`}
+      ${error ? `<p class="net off">Die letzte automatische Auswertung hat nicht geklappt: ${esc(error)}</p>` : ""}
+      ${key ? `<div class="row"><button class="btn" data-do="report" ${rated < 3 ? "disabled" : ""}>Jetzt auswerten</button></div>${rated < 3 ? `<p class="soft">Dafür braucht es mindestens drei bewertete Gerichte.</p>` : ""}` : `<div class="row"><button class="btn" data-do="ai">KI-Zugang einrichten</button></div>`}
+      ${proposals.length ? `<h2>Neue Vorschläge</h2><div class="card">${proposals.map((x) => `<button class="link" data-do="proposal" data-id="${esc(x.id)}"><span><span class="t">${esc(x.recipe.name)}</span><span class="soft">${KINDS[x.recipe.kind]}, ${x.recipe.minutes} Minuten. ${esc(x.why)}</span></span></button>`).join("")}</div>` : ""}
+      ${key ? `<h2>KI-Kosten</h2>${creditLine()}<div class="card"><div class="line"><span>Diesen Monat</span><span>${usd(ai.month)}</span></div>
+        <div class="line"><span>Restguthaben, berechnet</span><span>${ai.left == null ? "noch keine Aufladung" : usd(Math.max(0, ai.left))}</span></div>
+        <button class="link" data-do="credit"><span>Aufladung eintragen oder Stand abgleichen</span></button></div>` : ""}`;
+  },
+
   mehr() {
     const { auto, mail, budget } = state.settings, last = state.auto_state;
     const link = (act, title, text) => `<button class="link" data-do="${act}"><span>${title}<span class="soft">${esc(text)}</span></span></button>`;
@@ -280,6 +322,7 @@ const pages = {
       <h2>Planung</h2><div class="card">
       ${link("rules", "Budget und Regeln", `${euro(budget)} pro Woche, höchstens ${state.settings.max_meat}× Fleisch, ${state.settings.fish}× Fisch`)}
       ${link("warm", "Warme Hauptmahlzeit", state.settings.warm === "noon" ? "Mittags, abends gibt es Brotzeit" : "Abends, mittags gibt es Reste")}
+      ${state.settings.warm === "noon" ? link("supper", "Brotzeit am Abend", state.settings.supper_own == null ? `Mittelwert, ${euro(state.supper || 0)} pro Woche, wenn alle da sind` : `Eigener Betrag, ${euro(state.settings.supper_own)} pro Woche, wenn alle da sind`) : ""}
       ${link("auto", "Automatisch planen", auto.on ? `Jeden ${DAYS[auto.weekday]} um ${auto.time} Uhr` : "Aus")}
       ${link("mail", "Mailversand", mail.on ? `An ${mail.to.join(", ")}` : "Noch nicht eingerichtet")}
       ${link("offline-help", "Offline im Laden", isSecureContext ? "Auf diesem Gerät möglich" : "Noch nicht eingerichtet")}</div>
@@ -287,8 +330,11 @@ const pages = {
       <h2>Einkauf</h2><div class="card">
       ${link("fixed", "Feste Posten", state.fixed.filter((f) => f.on).map((f) => `${f.name} ${euro(f.price)}`).join(", ") || "Keine")}
       ${link("base", "Grundeinkauf", `${state.base.main.length} Artikel jede Woche, ${state.base.mid.length} zur Wochenmitte`)}
+      ${link("bulk", "Großmarkt und Monatsvorrat", state.settings.bulk.on ? `Vergleich mit ${state.settings.bulk.name}` : "Vergleich ist aus")}
+      ${link("buys", "Einkäufe und Kassenbons", state.buys.length ? `${state.buys.length} eingetragen` : "Noch keiner eingetragen")}
       ${link("prices", "Preise der Märkte", priceLine())}
       ${link("articles", "Artikel, Preise und Vorrat", `${Object.keys(state.articles).length} Artikel`)}</div>
+      <h2>KI</h2><div class="card">${link("ai", "KI-Zugang", state.settings.ai.has_key ? `${state.ai_models?.[state.settings.ai.model] || ""}, eingerichtet` : "Aus. Für Kassenbon und Monatsauswertung")}</div>
       <h2>Daten</h2><div class="card">
       ${link("backups", "Sicherung", state.backups.length ? `Zuletzt am ${stamp(state.backups[0].at)}` : "Noch keine Sicherung")}</div>
       <p class="soft">Nährwerte: Max Rubner-Institut (2025), <a href="https://www.blsdb.de" target="_blank" rel="noopener">Bundeslebensmittelschlüssel 4.0</a>, DOI 10.25826/Data20251217-134202-0, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Auszug, gerundet und auf Portionen umgerechnet.</p>
@@ -296,6 +342,10 @@ const pages = {
       <p class="soft">Wochenplan ${esc(state.version || "")}</p>`;
   },
 };
+const tasteButtons = (id) => `<div class="taste" role="group" aria-label="Bewertung">${Object.entries(TASTE).map(([v, t]) => `<button data-do="rate" data-id="${esc(id)}" data-v="${v}" aria-pressed="${state.ratings[id]?.v === v}">${t}</button>`).join("")}</div>`;
+const buyButtons = () => `<div class="row"><label class="btn file">Kassenbon fotografieren<input type="file" accept="image/*" multiple data-receipt></label><button class="btn" data-do="buy">Einkauf eintragen</button></div>`;
+const creditLine = () => state.ai.left != null && state.ai.left < 1 ? `<p class="net off">Das KI-Guthaben ist fast aufgebraucht. <a href="${BILLING}" target="_blank" rel="noopener">Bei Anthropic aufladen</a></p>` : "";
+const unitName = (a) => a.unit === "Stk" ? "Stück" : a.unit;
 const kcal = (r) => state.nutrition?.[r.id] ? `, ca. ${Math.round(state.nutrition[r.id].adult[0] / 10) * 10} kcal` : "";
 const usable = (r) => r.active && !r.items.some((i) => !i.opt && gone(i));
 const when = (x) => new Date(x.length > 10 ? x : x + "T12:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric", year: "2-digit" });
@@ -350,14 +400,14 @@ const ingredient = (i, factor) => {
   if (skip) return `<li><s>${text}</s> weglassen</li>`;
   return `<li>${text}${use ? use.from ? ` <span class="soft">statt ${esc(a.name)}</span>` : "" : " <b>wird nicht vertragen, Ersatz fehlt</b>"}${use && state.avoided.length && b.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>`;
 };
-function supperBody(s, factor, count, past) {
-  // Hier hat der Server Ersatz und Sorten schon ausgesucht, weil sich jeder nimmt, was er verträgt.
-  return `<h2>Abends: Brotzeit</h2><p>${esc(s.name)}</p>${past ? "" : `<div class="row"><button class="btn" data-do="supper-swap">Andere Brotzeit</button></div>`}<h3>Zutaten für ${people(count)}</h3>
+// Feste Brotzeit aus einer Woche, die schon vor Version 0.4 eingekauft war.
+function supperBody(s, factor, count) {
+  return `<h2>Abends: Brotzeit</h2><p>${esc(s.name)}</p><h3>Zutaten für ${people(count)}</h3>
     <div class="card"><ul class="plain">${s.items.map((i) => { const a = state.articles[i.a]; return a ? `<li>${amount(i.n * factor, a.unit)} ${esc(a.name)}${state.avoided.length && a.milk === "pruefen" ? ` <span class="soft">(Zutaten auf Milch prüfen)</span>` : ""}</li>` : ""; }).join("")}</ul></div>
     ${nutritionTable(s.nutrition, "Nährwerte pro Portion Brotzeit")}`;
 }
 // at: {factor, people, rest} rechnet die Mengen auf die Esser eines Tages um, ohne at gelten sie für alle.
-function recipeBody(r, at) {
+function recipeBody(r, at, nutrition = state.nutrition?.[r.id]) {
   const home = state.members.reduce((sum, m) => sum + (state.portions[m.kind] || 1), 0) / 4.2; // Rezepte gelten für 4,2 Portionen
   const sweet = r.kind === "suess", noon = (at?.warm || state.settings.warm) === "noon";
   // Mittags gibt es keine Reste, deshalb reichen zwei Drittel. Süße Gerichte sind immer ohne Reste gerechnet.
@@ -370,7 +420,7 @@ function recipeBody(r, at) {
     <div class="card"><ul class="plain">${r.items.map((i) => ingredient(i, factor)).join("")}</ul></div>
     ${r.items.some((i) => cooked(i)?.from) ? `<p class="soft">In der Zubereitung sind mit Milch, Butter, Sahne, Quark und Käse die Ersatzprodukte aus der Liste gemeint.</p>` : ""}
     ${r.steps ? `<h3>Zubereitung</h3><p>${steps}</p>` : ""}
-    ${nutritionTable(state.nutrition?.[r.id], `Nährwerte pro Portion am ${noon ? "Mittag" : "Abend"}`)}`;
+    ${nutritionTable(nutrition, `Nährwerte pro Portion am ${noon ? "Mittag" : "Abend"}`)}`;
 }
 
 function drawWho() {
@@ -476,30 +526,32 @@ const actions = {
   day: (b) => {
     const i = Number(b.dataset.i), id = views[week].plan.days[i], r = state.recipes[id];
     const v = views[week], factors = v.factors?.[r?.kind === "suess" ? "full" : "with_rest"], supper = v.suppers?.[i];
+    const past = iso(dateOf(week, i)) < today(), missed = v.plan.missed?.includes(i);
     form = { day: i };
-    open(r ? r.name : DAYS[i], `<div class="row"><button class="btn main" data-do="day-swap">Anderes Gericht</button><button class="btn" data-do="day-pick">Selbst aussuchen</button></div>
+    open(r ? r.name : DAYS[i], `${r ? `<h3>Wie schmeckt es euch?</h3>${tasteButtons(id)}` : ""}${r && past ? `<label class="check"><input type="checkbox" data-missed ${missed ? "checked" : ""}> Das gab es an dem Tag nicht</label>` : ""}
+      <div class="row"><button class="btn main" data-do="day-swap">Anderes Gericht</button><button class="btn" data-do="day-pick">Selbst aussuchen</button></div>
       ${r ? recipeBody(r, factors && { factor: factors[i], people: v.people[warmAt(v)][i], warm: warmAt(v), rest: v.people.rest[i] }) : ""}
-      ${supper && v.factors.supper[i] ? supperBody(supper, v.factors.supper[i], v.people.evening[i], iso(dateOf(week, i)) < today()) : ""}
+      ${supper && v.factors.supper[i] ? supperBody(supper, v.factors.supper[i], v.people.evening[i]) : ""}
       <label class="field"><span>Mit einem anderen Tag tauschen</span><select data-move><option value="">${DAYS[i]}</option>${DAYS.map((d, k) => k === i ? "" : `<option value="${k}">${d}</option>`).join("")}</select></label>
-      ${r ? `<div class="row"><button class="btn" data-do="day-none">Nicht kochen</button><button class="btn bad" data-do="taste" data-id="${esc(id)}" data-on="">Schmeckt uns nicht</button></div>` : ""}`);
+      ${r ? `<div class="row"><button class="btn" data-do="day-none">Nicht kochen</button></div>` : ""}`);
   },
   "day-swap": async () => { if (await planCall("plan/day", { day: form.day })) actions.day({ dataset: { i: form.day } }); },
-  "supper-swap": async (b) => {
-    b.disabled = true;
-    if (!await planCall("plan/supper", { day: form.day })) { b.disabled = false; return; }
-    actions.day({ dataset: { i: form.day } });
-    $("[data-do=supper-swap]", sheet)?.closest(".row").previousElementSibling.previousElementSibling.scrollIntoView();
-  },
   "day-none": async () => { if (await planCall("plan/day", { day: form.day, recipe: "" })) sheet.close(); },
   "day-pick": () => {
     const list = Object.values(state.recipes).sort((a, b) => a.name.localeCompare(b.name, "de"));
     open(`Gericht für ${DAYS[form.day]}`, `<div class="card">${list.map((r) => `<button class="link ${usable(r) ? "" : "off"}" data-do="day-set" data-id="${esc(r.id)}"><span><span class="t">${esc(r.name)}</span><span class="soft">${KINDS[r.kind]}, ${r.minutes} Minuten${kcal(r)}</span></span></button>`).join("")}</div>`);
   },
   "day-set": async (b) => { if (await planCall("plan/day", { day: form.day, recipe: b.dataset.id })) sheet.close(); },
-  taste: async (b) => {
-    const r = await saveState("recipe/taste", { id: b.dataset.id, active: Boolean(b.dataset.on) });
-    if (r) { sheet.close(); tasteResult(r); }
+  rate: async (b) => {
+    const { id, v } = b.dataset, value = state.ratings[id]?.v === v ? "" : v, inSheet = sheet.contains(b);
+    const r = await saveState("rate", { id, value });
+    if (!r) return;
+    if (inSheet && value === "schlecht") sheet.close();
+    else if (inSheet) b.closest(".taste").outerHTML = tasteButtons(id);
+    if (value === "schlecht") tasteResult(r);
+    else toast(value ? "Bewertung gespeichert." : "Bewertung entfernt.");
   },
+  "shop-done": (b) => planCall("plan/done", { on: Boolean(b.dataset.on) }, b.dataset.on ? "Die Woche bleibt jetzt, wie sie ist." : "Die App passt die Woche wieder an."),
   "drop-extra": (b) => planCall("plan/extra", { remove: b.dataset.id }),
 
   who: () => { form = { table: structuredClone(views[week].presence), meal: warmAt(views[week]) }; drawWho(); },
@@ -526,8 +578,8 @@ const actions = {
 
   recipe: (b) => {
     const r = state.recipes[b.dataset.id];
-    open(r.name, `${recipeBody(r)}<div class="row"><button class="btn" data-do="recipe-edit" data-id="${esc(r.id)}">Bearbeiten</button>
-      <button class="btn ${r.active ? "bad" : ""}" data-do="taste" data-id="${esc(r.id)}" data-on="${r.active ? "" : "1"}">${r.active ? "Schmeckt uns nicht" : "Wieder einplanen"}</button></div>`);
+    open(r.name, `<h3>Wie schmeckt es euch?</h3>${tasteButtons(r.id)}${r.active ? "" : `<p class="soft">Wird nicht eingeplant. Mit einer anderen Bewertung kommt es wieder dran.</p>`}
+      ${recipeBody(r)}<div class="row"><button class="btn" data-do="recipe-edit" data-id="${esc(r.id)}">Bearbeiten</button></div>`);
   },
   "recipe-edit": (b) => {
     const r = state.recipes[b.dataset.id] || { name: "", kind: "veg", side: "", minutes: 30, months: [], items: [], steps: "", hint: "", active: true };
@@ -550,7 +602,7 @@ const actions = {
     open("Was nicht schmeckt", `<p class="soft">Tippe an, was ihr nicht mögt. Gerichte, die ohne die Zutat nicht funktionieren, werden nicht mehr eingeplant. Bei den anderen wird sie weggelassen.</p>
       ${state.categories.map((c) => { const list = Object.values(state.articles).filter((a) => a.cat === c && !a.staple && !skip.includes(a.id)).sort((a, b) => a.name.localeCompare(b.name, "de"));
         return list.length ? `<h3>${esc(c)}</h3><div class="chips">${list.map((a) => `<button class="chip" data-do="dislike" data-id="${esc(a.id)}" aria-pressed="${form.dislikes.has(a.id)}">${esc(a.name)}</button>`).join("")}</div>` : ""; }).join("")}
-      <p class="soft">Einzelne Gerichte sortierst du unter Rezepte mit „Schmeckt uns nicht“ aus.</p>
+      <p class="soft">Einzelne Gerichte sortierst du unter Rezepte mit „Schmeckt nicht“ aus.</p>
       <div class="row"><button class="btn main" data-do="dislikes-save">Speichern und Pläne anpassen</button></div>`);
   },
   dislike: (b) => { const s = form.dislikes, id = b.dataset.id; s.has(id) ? s.delete(id) : s.add(id); b.setAttribute("aria-pressed", s.has(id)); },
@@ -566,9 +618,9 @@ const actions = {
 
   rules: () => { const s = state.settings; open("Budget und Regeln", `<form data-form="rules">${field("Budget pro Woche in €, samt fester Posten", "budget", num(s.budget), "inputmode=decimal required")}
     <div class="two">${field("Fleisch, höchstens pro Woche", "max_meat", s.max_meat, "inputmode=numeric required")}${field("Fisch pro Woche", "fish", s.fish, "inputmode=numeric required")}</div>
-    <p class="soft">Außerdem achtet die App auf mindestens zwei Gerichte mit Hülsenfrüchten, höchstens ein süßes Hauptgericht und höchstens ein Fertigprodukt pro Woche.</p>${save}</form>`); },
+    <p class="soft">Außerdem achtet die App auf mindestens zwei Gerichte mit Hülsenfrüchten, höchstens ein süßes Hauptgericht und höchstens ein Fertigprodukt pro Woche. Einfache Gerichte bis 35 Minuten und alles, was ihr mit „Lecker“ bewertet, kommen öfter dran.</p>${save}</form>`); },
   warm: () => open("Warme Hauptmahlzeit", `<form data-form="warm">
-    <label class="check"><input type="radio" name="warm" value="noon" ${state.settings.warm === "noon" ? "checked" : ""}> <span>Mittags<span class="soft"><br>Gekocht wird für den Mittag, abends gibt es eine wechselnde Brotzeit.</span></span></label>
+    <label class="check"><input type="radio" name="warm" value="noon" ${state.settings.warm === "noon" ? "checked" : ""}> <span>Mittags<span class="soft"><br>Gekocht wird für den Mittag, abends gibt es Brotzeit nach Wahl. Dafür rechnet die App einen Betrag ein.</span></span></label>
     <label class="check"><input type="radio" name="warm" value="evening" ${state.settings.warm === "noon" ? "" : "checked"}> <span>Abends<span class="soft"><br>Gekocht wird für den Abend, die Reste gibt es am nächsten Mittag.</span></span></label>
     <p class="soft">Die geplanten Gerichte bleiben an ihren Tagen. Mengen, Einkaufsliste und Preise rechnen sich um.</p>${save}</form>`),
   auto: () => { const a = state.settings.auto; open("Automatisch planen", `<form data-form="auto"><label class="check"><input type="checkbox" name="on" ${a.on ? "checked" : ""}> Jede Woche automatisch planen</label>
@@ -608,6 +660,67 @@ const actions = {
       <details><summary class="soft">Nährwerte je 100 g</summary><div class="two">${["Gramm je Stück, bei g und ml 1", "Kalorien (kcal)", "Eiweiß (g)", "Kohlenhydrate (g)", "Fett (g)", "Ballaststoffe (g)"].map((label, i) => field(label, "n" + i, a.nutri ? num(a.nutri[i]) : i || a.unit === "Stk" ? "" : 1, "inputmode=decimal")).join("")}</div></details>${save}
       ${a.id ? `<button type="button" class="btn bad" data-do="article-del" data-id="${esc(a.id)}">Artikel löschen</button>` : ""}</form>`);
   },
+  supper: () => open("Brotzeit am Abend", `<p>Was abends auf den Tisch kommt, sucht ihr selbst aus. Ins Wochenbudget zählt dafür ein Betrag, passend zu den Personen, die abends da sind.</p>
+    <p class="soft">Der Mittelwert liegt zurzeit bei ${euro(state.supper || 0)} pro Woche, wenn alle da sind. Er rechnet mit den aktuellen Preisen von Brot, Käse, Aufschnitt, Hummus, Eiern, Gemüse und Knabberei. Kleine Portionen zählen weniger. Obst kommt aus dem Grundeinkauf.</p>
+    <form data-form="supper">${field("Eigener Betrag pro Woche in €, leer für den Mittelwert", "own", state.settings.supper_own == null ? "" : num(state.settings.supper_own), "inputmode=decimal")}${save}</form>`),
+
+  buy: () => { newBuy(); drawBuy(); },
+  "buy-row": () => { form.items.push({ a: "", name: "", price: "", count: 1, n: "" }); drawBuy(true); },
+  "buy-row-del": (b) => { form.items.splice(b.closest("[data-i]").dataset.i, 1); drawBuy(true); },
+  "receipt-again": () => readReceipt(form.images),
+  buys: () => open("Einkäufe und Kassenbons", `${buyButtons()}<div class="card">${state.buys.map((x) => `<button class="link" data-do="buy-show" data-id="${esc(x.id)}"><span>${esc(x.shop)}<span class="soft">${when(x.date)}, ${x.kind === "vorrat" ? `Monatsvorrat für ${x.weeks} Wochen` : "Wocheneinkauf"}</span></span><span>${euro(x.total)}</span></button>`).join("") || `<p class="empty">&nbsp; Noch kein Einkauf eingetragen.</p>`}</div>`),
+  "buy-show": (b) => {
+    const x = state.buys.find((y) => y.id === b.dataset.id);
+    open(`${x.shop}, ${when(x.date)}`, `<p><b>${euro(x.total)}</b>, ${x.kind === "vorrat" ? `verteilt auf ${x.weeks} Wochen ab ${short(dateOf(x.from))}` : `für die Woche ab ${short(dateOf(x.week))}`}</p>
+      ${x.items.length ? `<div class="card">${x.items.map((i) => `<div class="line"><span>${esc(i.name)}${i.a && state.articles[i.a] ? `<span class="soft">${esc(state.articles[i.a].name)}${i.n ? `, ${num(i.n)} ${unitName(state.articles[i.a])}` : ""}</span>` : ""}</span><span>${euro(i.price)}</span></div>`).join("")}</div>` : ""}
+      <button class="btn bad" data-do="buy-del" data-id="${esc(x.id)}">Einkauf löschen</button>${x.kind === "vorrat" ? `<p class="soft">Was davon noch im Monatsvorrat ist, verschwindet mit.</p>` : ""}`);
+  },
+  "buy-del": async (b) => { if (confirmTwice(b) && await saveState("buy/delete", { id: b.dataset.id }, "Gelöscht.")) actions.buys(); },
+
+  bulk: drawBulk,
+  "bulk-price": (b) => {
+    const a = state.articles[b.dataset.id];
+    form = { id: a.id };
+    open(a.name, `<p class="soft">In normalen Märkten rechnet die App mit ${euro(a.price)} für ${num(a.pack)} ${unitName(a)}.</p><form data-form="bulkPrice">
+      <div class="two">${field(`Preis bei ${esc(state.settings.bulk.name)} in €`, "price", a.bulk ? num(a.bulk.price) : "", "inputmode=decimal")}${field(`Inhalt der Packung in ${unitName(a)}`, "pack", num(a.bulk ? a.bulk.pack : a.pack), "inputmode=decimal required")}</div>
+      <label class="field"><span>Mehrwertsteuer</span><select name="tax">${options({ 0: "Ist im Preis enthalten", 7: "Kommt dazu, 7 % (die meisten Lebensmittel)", 19: "Kommt dazu, 19 % (zum Beispiel Getränke)" }, 0)}</select></label>
+      <p class="soft">Zum Löschen das Preisfeld leeren.</p>${save}</form>`);
+  },
+  "bulk-pick": () => open("Welcher Artikel?", `<div class="card">${Object.values(state.articles).sort((a, b) => a.name.localeCompare(b.name, "de")).map((a) => `<button class="link" data-do="bulk-price" data-id="${esc(a.id)}"><span>${esc(a.name)}</span><span>${a.bulk ? euro(a.bulk.price) : ""}</span></button>`).join("")}</div>`),
+  stock: (b) => {
+    const a = state.articles[b.dataset.id], row = state.stock.find((x) => x.a === a.id);
+    form = { id: a.id };
+    open(a.name, `<form data-form="stock">${field(`Noch da, in ${unitName(a)}`, "n", num(row?.n ?? 0), "inputmode=decimal required")}<p class="soft">Mit 0 ist der Vorrat aufgebraucht, und der Artikel steht wieder ganz auf der Einkaufsliste.</p>${save}</form>`);
+  },
+
+  ai: () => { const s = state.settings.ai; open("KI-Zugang", `<p>Claude liest für euch Kassenbons aus und wertet einmal im Monat eure Bewertungen aus. Alles andere in der App läuft ohne KI.</p>
+    <ol><li>Melde dich auf <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> an.</li><li>Lade unter <a href="${BILLING}" target="_blank" rel="noopener">Billing</a> Guthaben auf, mindestens 5 Dollar.</li><li>Erstelle unter „API keys“ einen Schlüssel und trage ihn hier ein.</li></ol>
+    <form data-form="ai">${field("API-Schlüssel", "key", "", `type=password autocomplete=new-password placeholder="${s.has_key ? "Gespeichert, leer lassen" : "sk-ant-…"}"`)}
+    <label class="field"><span>Modell</span><select name="model">${options(state.ai_models || {}, s.model)}</select></label>
+    <p class="soft">Haiku ist am günstigsten. Sonnet ist gründlicher und kostet etwa das Zwanzigfache. Beides sind meist nur Cent-Beträge.</p>
+    <label class="check"><input type="checkbox" name="auto" ${s.auto ? "checked" : ""}> Jeden Monatsanfang automatisch auswerten</label>${save}</form>
+    <p class="soft">Der Schlüssel bleibt auf deinem Server und steht in keiner Sicherung. An Anthropic gehen nur das Foto des Bons mit allem, was darauf steht, die Artikelliste und zur Auswertung Gerichte, Bewertungen, Unverträglichkeiten und Abneigungen, aber keine Namen aus der App.</p>
+    ${s.has_key ? `<div class="row"><button class="btn" data-do="credit">Guthaben und Kosten</button><button class="btn bad" data-do="ai-remove">Schlüssel löschen</button></div>` : ""}`); },
+  "ai-remove": async (b) => { if (confirmTwice(b) && await saveState("ai/key", { ...state.settings.ai, remove: true }, "Der Schlüssel ist gelöscht.")) sheet.close(); },
+  credit: () => { const ai = state.ai; open("Guthaben und Kosten", `${creditLine()}<div class="card"><div class="line sum"><span>Restguthaben, berechnet</span><span>${ai.left == null ? "unbekannt" : usd(Math.max(0, ai.left))}</span></div>
+      <div class="line"><span>Kosten diesen Monat</span><span>${usd(ai.month)}</span></div><div class="line"><span>Kosten insgesamt</span><span>${usd(ai.spent)}</span></div></div>
+    <p class="soft">Anthropic verrät der App den Kontostand nicht. Sie zieht deshalb von deinen Aufladungen ab, was jede Anfrage gekostet hat. Den echten Stand siehst du auf der <a href="${BILLING}" target="_blank" rel="noopener">Abrechnungsseite</a>. Dort lädst du auch auf.</p>
+    <form data-form="topup">${field("Betrag in Dollar, ohne Steuer", "usd", "", "inputmode=decimal required")}<div class="row"><button class="btn main">Als Aufladung dazuzählen</button><button class="btn" name="exact" value="1">Das ist der echte Stand</button></div></form>
+    ${ai.calls.length ? `<h3>Letzte Anfragen</h3><div class="card">${[...ai.calls].reverse().map((c) => `<div class="line"><span>${esc(c.what)}<span class="soft">${stamp(c.at)}, ${esc(state.ai_models?.[c.model] || c.model)}</span></span><span>${usd(c.usd)}</span></div>`).join("")}</div>` : ""}`); },
+  report: async (b) => {
+    b.disabled = true; b.textContent = "Claude denkt nach, das dauert bis zu zwei Minuten …";
+    if (await saveState("ai/report", {}, "Die Auswertung ist fertig.")) return;
+    b.disabled = false; b.textContent = "Jetzt auswerten";
+  },
+  proposal: (b) => {
+    const x = state.insights.proposals.find((y) => y.id === b.dataset.id);
+    form = { id: x.id };
+    open(x.recipe.name, `<p>${esc(x.why)}</p>${recipeBody(x.recipe, undefined, x.nutrition)}<p class="soft">Vorschlag von Claude. Prüfe Mengen und Zubereitung, bevor du ihn übernimmst. Danach kannst du das Rezept bearbeiten.</p>
+      <div class="row"><button class="btn main" data-do="proposal-yes">In die Rezepte übernehmen</button><button class="btn bad" data-do="proposal-no">Ablehnen</button></div>`);
+  },
+  "proposal-yes": async () => { if (await saveState("proposal", { id: form.id, accept: true }, "Das Gericht ist jetzt in euren Rezepten.")) sheet.close(); },
+  "proposal-no": async () => { if (await saveState("proposal", { id: form.id }, "Abgelehnt. Das schlägt Claude nicht noch einmal vor.")) sheet.close(); },
+
   backups: drawBackups,
   "backup-now": async () => { if (await saveState("backup/create", {}, "Gesichert.")) drawBackups(); },
   "backup-ask": (b) => askRestore(`der Sicherung vom ${stamp(state.backups.find((x) => x.name === b.dataset.name).at)}`, { name: b.dataset.name }),
@@ -642,6 +755,77 @@ const actions = {
   },
   "article-del": async (b) => { if (confirmTwice(b) && await saveState("article/delete", { id: b.dataset.id }, "Gelöscht.")) actions.articles(); },
 };
+// ---------- Einkäufe, Kassenbon und Großmarkt ----------
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("");
+function newBuy(change = {}) {
+  form = { id: newId(), shop: "", date: today(), kind: "woche", week: week || thisWeek(), weeks: 4, total: "", items: [], prices: true, ...change };
+}
+const isBulk = (shop) => shop.trim().toLowerCase() === state.settings.bulk.name.trim().toLowerCase();
+function drawBuy(stay) {
+  const top = sheet.scrollTop, f = form, shops = [...new Set([...Object.values(state.markets), state.settings.bulk.name, ...state.buys.map((b) => b.shop)])];
+  const articles = { "": "Keinem Artikel zugeordnet", ...Object.fromEntries(Object.values(state.articles).sort((a, b) => a.name.localeCompare(b.name, "de")).map((a) => [" " + a.id, a.name])) };
+  const weeks = [...new Set([iso(dateOf(thisWeek(), -7)), thisWeek(), nextWeek(), f.week])].sort();
+  const sum = f.items.reduce((x, i) => x + (parseFloat(String(i.price).replace(",", ".")) || 0), 0), total = parseFloat(String(f.total).replace(",", ".")) || 0;
+  open(f.scanned ? "Stimmt das so?" : "Einkauf eintragen", `${f.scanned ? `<p>Claude hat den Bon gelesen. Schau kurz drüber, gespeichert wird erst mit „Speichern“.</p>${Math.abs(sum - total) >= 0.02 ? `<p class="net off">Die Posten ergeben zusammen ${euro(sum)}, auf dem Bon stehen ${euro(total)}. Da fehlt etwas oder ist falsch gelesen.</p>` : ""}` : ""}
+    <form data-form="buy"><div class="two"><label class="field"><span>Geschäft</span><input data-b="shop" value="${esc(f.shop)}" list="shops" maxlength="40" required></label><label class="field"><span>Datum</span><input type="date" data-b="date" value="${esc(f.date)}" max="${today()}" required></label></div>
+    <datalist id="shops">${shops.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+    <div class="two"><label class="field"><span>Bezahlt in €</span><input data-b="total" value="${esc(num(f.total))}" inputmode="decimal" required></label>
+    <label class="field"><span>Wofür</span><select data-b="kind">${options({ woche: "Eine Woche", vorrat: "Monatsvorrat" }, f.kind)}</select></label></div>
+    ${f.kind === "woche" ? `<label class="field"><span>Für welche Woche</span><select data-b="week">${weeks.map((w) => `<option value="${w}" ${w === f.week ? "selected" : ""}>${short(dateOf(w))} bis ${short(dateOf(w, 6))}</option>`).join("")}</select></label>`
+      : `<label class="field"><span>Kosten auf so viele Wochen verteilen</span><input data-b="weeks" value="${esc(f.weeks)}" inputmode="numeric" required></label><p class="soft">Die Artikel mit Menge kommen in den Monatsvorrat. Die nächsten Einkaufslisten ziehen sie ab, bis sie aufgebraucht sind.</p>`}
+    <h3>Artikel${f.kind === "woche" ? ", wenn du die Preise festhalten willst" : ""}</h3>
+    ${f.items.some((i) => i.guess) ? `<p class="soft">Rot umrandete Mengen standen nicht auf dem Bon. Dort steht die übliche Packung, bitte prüfen.</p>` : ""}
+    ${f.items.map((r, i) => `<div class="buy" data-i="${i}">${r.name ? `<b>${esc(r.name)}</b>` : ""}<div class="edit"><select data-bi="a" aria-label="Artikel">${options(articles, r.a ? " " + r.a : "")}</select>
+      <input data-bi="price" value="${esc(num(r.price))}" inputmode="decimal" placeholder="€" aria-label="Preis in Euro"><button type="button" data-do="buy-row-del" aria-label="Zeile löschen">✕</button>
+      ${r.a && state.articles[r.a] ? `<span class="unit soft ${r.guess ? "guess" : ""}"><input data-bi="n" value="${esc(num(r.n))}" inputmode="decimal" aria-label="Menge insgesamt"> ${unitName(state.articles[r.a])} insgesamt</span>` : ""}</div></div>`).join("")}
+    <button type="button" class="btn" data-do="buy-row">Artikel hinzufügen</button>
+    <label class="check"><input type="checkbox" data-b="prices" ${f.prices ? "checked" : ""}> <span>Preise übernehmen<span class="soft"><br>Als Preis dieses Markts oder als Großpackung bei ${esc(state.settings.bulk.name)}.</span></span></label>${save}</form>`);
+  if (stay) sheet.scrollTop = top;
+}
+// Fotos verkleinern: größer als etwa 3,6 Megapixel wertet Claude ohnehin nicht aus.
+async function shrink(file) {
+  const image = await createImageBitmap(file), { width: w, height: h } = image;
+  const scale = Math.min(1, 2500 / Math.max(w, h), Math.sqrt(3.6e6 / (w * h)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+async function startReceipt(files) {
+  if (!state.settings.ai.has_key) { actions.ai(); return toast("Zum Auslesen braucht die App erst einen KI-Zugang."); }
+  if (files.length > 4) return toast("Höchstens vier Fotos pro Bon.");
+  let images;
+  try { images = await Promise.all(files.map(shrink)); } catch { return toast("Dieses Foto lässt sich nicht öffnen. Bitte als JPEG oder PNG versuchen."); }
+  readReceipt(images);
+}
+async function readReceipt(images) {
+  const mine = form = { images };
+  open("Kassenbon lesen", `<p>Claude liest den Bon. Das dauert meist unter einer Minute, lass die App so lange offen.</p>`);
+  const r = await run(() => api("ai/receipt", { images }));
+  if (form !== mine) return; // Der Dialog wurde inzwischen geschlossen.
+  if (!r) {
+    return open("Kassenbon lesen", `<p>${esc(toastBox.textContent)}</p><div class="row"><button class="btn main" data-do="receipt-again">Noch einmal versuchen</button><button class="btn" data-do="buy">Von Hand eintragen</button></div>`);
+  }
+  const shop = [...Object.values(state.markets), state.settings.bulk.name].find((x) => r.shop.toLowerCase().includes(x.split(" ")[0].toLowerCase())) || r.shop;
+  newBuy({ ...r, shop, scanned: true, kind: isBulk(shop) ? "vorrat" : "woche" });
+  drawBuy();
+  try { setState(await api("state")); } catch { /* die Kosten erscheinen beim nächsten Abgleich */ }
+}
+function drawBulk() {
+  const b = state.settings.bulk, rows = state.bulk_rows.filter((r) => state.articles[r.a]), good = rows.filter((r) => r.verdict === "lohnt"), rest = rows.filter((r) => r.verdict !== "lohnt");
+  const month = (n) => `${num(n < 1 ? n : Math.round(n * 2) / 2)} ${n === 1 ? "Monat" : "Monate"}`, total = (k) => good.reduce((x, r) => x + r[k], 0);
+  const why = { teurer: "nicht günstiger", unbenutzt: "zurzeit in keinem Plan" };
+  const line = (r) => { const a = state.articles[r.a]; return `<button class="link" data-do="bulk-price" data-id="${esc(r.a)}"><span>${esc(a.name)}<span class="soft">${r.verdict === "lohnt" ? `${r.packs} × ${amount(a.bulk.pack, a.unit)}${r.lasts > 1.2 ? `, reicht für ${month(r.lasts)}` : " im Monat"}. Monatsbedarf ${esc(r.qty)}` : r.verdict === "zu_gross" ? `günstiger, aber die Packung reicht für ${month(r.lasts)}` : why[r.verdict]}</span></span><span class="cost">${r.verdict === "unbenutzt" ? "" : `${euro(r.bulk)}<span class="soft">statt ${euro(r.normal)}</span>`}</span></button>`; };
+  form = null;
+  open("Großmarkt und Monatsvorrat", `<form data-form="bulk"><label class="check"><input type="checkbox" name="on" ${b.on ? "checked" : ""}> Großpackungen mit normalen Märkten vergleichen</label>${field("Name des Großmarkts", "name", b.name, "maxlength=40 required")}${save}</form>
+    ${b.on ? `<h3>Vergleich pro Monat</h3>
+      ${good.length ? `<p>Für diese Artikel zahlt ihr bei ${esc(b.name)} etwa <b>${euro(total("bulk"))}</b> statt ${euro(total("normal"))} im Monat. Das spart <b>${euro(total("normal") - total("bulk"))}</b>.</p><div class="card">${good.map(line).join("")}</div>` : `<p class="soft">${rows.length ? "Bisher lohnt sich keine Großpackung." : `Trage Preise von ${esc(b.name)} ein, zum Beispiel vom Regal oder aus dem Prospekt. Mit einem eingelesenen Kassenbon geht es von allein.`}</p>`}
+      ${rest.length ? `<h3>Lohnt sich nicht</h3><div class="card">${rest.map(line).join("")}</div>` : ""}
+      <p class="soft">Der Bedarf ist aus Grundeinkauf und Gerichten der letzten Wochen geschätzt. Verglichen wird der Preis für die gleiche Menge.</p>
+      <button class="btn" data-do="bulk-pick">Preis eintragen</button>` : ""}
+    <h3>Monatsvorrat</h3>${state.stock.length ? `<div class="card">${state.stock.map((x) => { const a = state.articles[x.a]; return `<button class="link" data-do="stock" data-id="${esc(x.a)}"><span>${esc(a.name)}<span class="soft">${x.weeks == null ? "zurzeit in keinem Plan" : `reicht noch etwa ${num(Math.round(x.weeks))} Wochen`}</span></span><span>${amount(x.n, a.unit)}</span></button>`; }).join("")}</div><p class="soft">Stand vom Wochenanfang. Tippe zum Berichtigen auf einen Artikel.</p>` : `<p class="soft">Noch leer. Trage einen Großeinkauf als „Monatsvorrat“ ein, dann ziehen ihn die Einkaufslisten der nächsten Wochen ab, und die Kosten verteilen sich.</p>`}
+    ${buyButtons()}`);
+}
 // ---------- Preise der Märkte ----------
 const priceSource = (a) => {
   const n = Object.keys(a.quotes || {}).filter((m) => state.settings.markets?.includes(m)).length;
@@ -688,8 +872,7 @@ const submits = {
     const { name, price } = values(f);
     if (price && !/^\d+([.,]\d+)?$/.test(price.trim())) return toast("Bitte den Preis als Zahl eintragen, zum Beispiel 12,50.");
     f.reset(); document.activeElement?.blur();
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("");
-    later("plan/extra", { week, id, name, price: price.trim() });
+    later("plan/extra", { week, id: newId(), name, price: price.trim() });
   },
   recipe: async (f) => { if (await saveState("recipe", { ...form, ...values(f), items: form.items }, "Gespeichert.")) sheet.close(); },
   base: async () => { if (await saveState("base", form, "Gespeichert.")) sheet.close(); },
@@ -703,6 +886,21 @@ const submits = {
   articlePrices: async (f) => {
     const v = values(f), quotes = Object.fromEntries(Object.keys(state.markets).map((m) => [m, { price: v["p_" + m], pack: v["s_" + m] }]));
     if (await saveState("prices/article", { id: form.id, quotes }, "Gespeichert. Der Mittelwert ist neu berechnet.")) { form = { prices: true }; drawPrices(); }
+  },
+  supper: async (f) => { if (await saveState("supper", values(f), "Gespeichert.")) sheet.close(); },
+  buy: async () => {
+    const { images, scanned, sum, ...body } = form;
+    if (await saveState("buy", body, "Der Einkauf ist gespeichert.")) sheet.close();
+  },
+  bulk: async (f) => { if (await saveState("bulk", { name: f.name.value, on: f.on.checked }, "Gespeichert.")) drawBulk(); },
+  bulkPrice: async (f) => { if (await saveState("bulk/price", { ...values(f), id: form.id }, "Gespeichert.")) drawBulk(); },
+  stock: async (f) => { if (await saveState("stock", { ...values(f), a: form.id }, "Gespeichert.")) drawBulk(); },
+  topup: async (f, button) => { if (await saveState("ai/topup", { ...values(f), exact: button?.name === "exact" }, "Gespeichert.")) actions.credit(); },
+  ai: async (f) => {
+    const button = $(".btn.main", f);
+    button.disabled = true;
+    if (await saveState("ai/key", { ...values(f), auto: f.auto.checked }, "Gespeichert.")) return sheet.close();
+    button.disabled = false;
   },
   rules: async (f) => { if (await saveState("settings", settingsBody((s) => Object.assign(s, values(f))), "Gespeichert.")) sheet.close(); },
   warm: async (f) => { if (await saveState("warm", values(f), "Gespeichert. Mengen und Preise sind angepasst.")) sheet.close(); },
@@ -735,6 +933,11 @@ document.addEventListener("change", (e) => {
   if (t.dataset.check) later("plan/check", { week, key: t.dataset.check, on: t.checked, amount: t.dataset.amount ? Number(t.dataset.amount) : undefined });
   else if ("hide" in t.dataset) { hideDone = t.checked; keep("hideDone", hideDone); render(); }
   else if ("backup" in t.dataset && t.files[0]) { const f = t.files[0]; if (f.size > 9e6) { t.value = ""; return toast("Die Datei ist zu groß für eine Sicherung vom Wochenplan."); } f.text().then((data) => askRestore(`der Datei ${f.name}`, { data })); }
+  else if ("receipt" in t.dataset && t.files.length) { const files = [...t.files]; t.value = ""; startReceipt(files); }
+  else if ("missed" in t.dataset) saveState("plan/missed", { week, day: form.day, on: t.checked }, t.checked ? "Zählt nicht als gegessen." : "Zählt wieder als gegessen.");
+  else if (t.dataset.b === "kind") drawBuy(true);
+  else if (t.dataset.b === "shop" && !form.scanned && isBulk(t.value) && form.kind !== "vorrat") { form.kind = "vorrat"; drawBuy(true); }
+  else if (t.dataset.bi === "a") { const row = form.items[t.closest("[data-i]").dataset.i], a = state.articles[row.a]; if (a) Object.assign(row, { n: a.pack * (row.count || 1), guess: false }); drawBuy(true); }
   else if ("move" in t.dataset && t.value !== "") planCall("plan/move", { day: form.day, to: Number(t.value) }).then((ok) => ok && sheet.close());
 });
 document.addEventListener("input", (e) => {
@@ -746,7 +949,9 @@ document.addEventListener("input", (e) => {
     const row = lists[t.closest("[data-list]").dataset.list].rows()[t.closest("[data-i]").dataset.i];
     row[t.dataset.f] = t.type === "checkbox" ? t.checked : t.value;
     if (t.dataset.f === "a") $(".unit", t.closest(".edit")).firstChild.textContent = unitText(t.value);
-  } else if (t.dataset.avoid) form.avoid = form.avoid.filter((x) => x !== t.dataset.avoid).concat(t.checked ? t.dataset.avoid : []);
+  } else if (t.dataset.b) form[t.dataset.b] = t.type === "checkbox" ? t.checked : t.value;
+  else if (t.dataset.bi) form.items[t.closest("[data-i]").dataset.i][t.dataset.bi] = t.value.trim();
+  else if (t.dataset.avoid) form.avoid = form.avoid.filter((x) => x !== t.dataset.avoid).concat(t.checked ? t.dataset.avoid : []);
   else if (t.name === "plant_share") form.plant_share = t.value;
   else if (t.name === "price" && t.form?.auto) t.form.auto.checked = false; // ein eigener Preis soll stehen bleiben
   else if (t.dataset.x) form.fixed[t.closest("[data-i]").dataset.i][t.dataset.x] = t.type === "checkbox" ? t.checked : t.value;

@@ -35,9 +35,11 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 
 ## So funktioniert die App
 
-- **Woche:** Tippe auf einen Tag, um das Gericht zu tauschen oder „Schmeckt uns nicht“ zu wählen.
+- **Woche:** Tippe auf einen Tag, um das Gericht zu tauschen oder es mit „Lecker“, „Geht so“ oder „Schmeckt nicht“ zu bewerten.
 - **Wer ist da?** Stelle für jeden Tag ein, wer mittags und abends mitisst. Mengen und Preise rechnen sich um. Eure übliche Woche speicherst du als Standardwoche.
-- **Mehr, Warme Hauptmahlzeit:** Stelle ein, ob es mittags oder abends warm gibt. Bei „Mittags“ plant die App das Gericht ohne Reste und für jeden Abend eine Brotzeit aus Brot, Käse, Gemüse, Obst und etwas zum Knabbern, ein- bis zweimal pro Woche auch mit Wurst. Die Sorten wechseln, und alles steht auf der Einkaufsliste. Tippe auf einen Tag und dann auf „Andere Brotzeit“, um einen Abend zu tauschen. Liegt eine Woche über dem Budget, nimmt die App abends günstigere Sorten. Selbst getauschte Abende und Wochen, in denen schon etwas abgehakt ist, ändert sie nicht. Das Obst kommt aus dem Grundeinkauf. Bei „Abends“ gibt es mittags die Reste vom Vorabend.
+- **Mehr, Warme Hauptmahlzeit:** Stelle ein, ob es mittags oder abends warm gibt. Bei „Mittags“ plant die App das Gericht ohne Reste und abends gibt es Brotzeit. Was dabei auf den Tisch kommt, sucht ihr selbst aus. Bei „Abends“ gibt es mittags die Reste vom Vorabend.
+- **Mehr, Brotzeit am Abend:** Dafür rechnet die App einen Betrag ins Wochenbudget ein, passend zu den Personen, die abends da sind. Er ist ein Mittelwert aus den aktuellen Preisen von Brot, Belag, Gemüse und Knabberei. Du kannst auch einen eigenen Betrag eintragen. Wochen, die vor Version 0.4 schon eingekauft waren, behalten ihre alten Brotzeiten.
+- **Einkauf erledigt:** Der Knopf steht unten auf der Einkaufsliste. Danach ändert die App diese Woche nicht mehr von allein, auch wenn sich Preise oder Vorlieben ändern. Von Hand geht weiter alles, und du kannst den Knopf zurücknehmen.
 - **Mehr, Was nicht schmeckt:** Zutaten antippen, die ihr nicht mögt. Kommende Pläne ändern sich sofort, außer du hast schon Artikel abgehakt.
 - **Mehr, Artikel, Preise und Vorrat:** Preise anpassen und markieren, was ihr zum Beispiel aus dem Großmarkt schon zu Hause habt.
 - **Mehr, Preise der Märkte:** Das Budget rechnet mit dem Mittelwert von Aldi Süd, Lidl, Penny, Rewe und Edeka. Die App prüft die Preise jede Woche selbst, mit „Preise jetzt prüfen“ auch sofort. Du wählst, welche Märkte mitzählen, und trägst Preise aus dem Laden ein. Ein eigener Eintrag gilt 90 Tage lang vor dem Preis aus dem Netz.
@@ -46,14 +48,33 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 - **Rezept eines Tages:** Die Mengen gelten für die Personen, die an dem Tag mitessen. Darunter stehen die Nährwerte pro Portion.
 - **Grundzutaten:** Mehl, Öl und Ähnliches stehen mit der Menge auf der Liste, die ihr diese Woche braucht. Nur dieser Anteil zählt beim Preis.
 
+## Großmarkt, Einkäufe und Kassenbon
+
+- **Mehr, Großmarkt und Monatsvorrat:** Schalte den Vergleich ein und trage Preise von Großpackungen ein. Preise ohne Mehrwertsteuer rechnet die App um. Sie zeigt dann, welche Packungen sich für euren Monatsbedarf lohnen und welche zu groß sind.
+- **Einkauf eintragen:** Der Knopf steht unten auf der Einkaufsliste. Bei „Eine Woche“ zählt der Betrag für diese Woche. Bei „Monatsvorrat“ merkt sich die App die Artikel mit Menge, zieht sie von den nächsten Einkaufslisten ab und verteilt die Kosten auf mehrere Wochen. Los geht es mit der laufenden Woche. Ist sie schon eingekauft oder ist es Freitag oder später, zählt der Vorrat ab der nächsten. Wochen mit „Einkauf erledigt“ überspringt die App.
+- **Kassenbon fotografieren:** Claude liest Geschäft, Artikel und Preise aus. Du siehst alles vor dem Speichern und kannst es ändern. Fotografiere einen langen Bon in bis zu vier Abschnitten. Dafür braucht die App den KI-Zugang.
+
+## Reiter „Auswertung“ und KI-Zugang
+
+Unter „Auswertung“ bewertet ihr Gerichte gemeinsam und seht Lieblingsgerichte, Ausgaben je Geschäft und neue Vorschläge. Was „Lecker“ ist, kommt öfter dran, was „nicht schmeckt“, plant die App nicht mehr ein. Das geht alles ohne KI.
+
+Kassenbon und Monatsauswertung laufen über Claude und kosten etwas:
+
+1. Melde dich auf platform.claude.com an und lade dort unter „Billing“ Guthaben auf. Der kleinste Betrag ist 5 Dollar, bezahlt wird mit Kreditkarte.
+2. Erstelle unter „API keys“ einen Schlüssel.
+3. Trage ihn in der App unter „Mehr“, „KI-Zugang“ ein. Schicke ihn niemandem und schreibe ihn in keinen Chat.
+4. Trage unter „Auswertung“ ein, wie viel du aufgeladen hast. Anthropic verrät der App den Kontostand nicht. Sie zieht deshalb die Kosten jeder Anfrage ab und warnt, wenn weniger als 1 Dollar übrig ist. Weicht der Wert ab, trage den echten Stand von der Abrechnungsseite ein.
+
+Einmal im Monat fasst Claude zusammen, was gut ankommt, und schlägt neue Gerichte vor. In die Rezepte kommt nur, was du übernimmst. An Anthropic gehen das Foto des Bons, die Artikelliste, Gerichte, Bewertungen, Unverträglichkeiten und Abneigungen, aber keine Namen aus der App. Was sonst auf dem Bon steht, ist auf dem Foto zu sehen. Der Server braucht dafür Zugriff auf `api.anthropic.com`.
+
 ## Daten sichern und zurückholen
 
 Die App sichert jeden Tag alle Daten auf dem Server und vor jedem größeren Update noch einmal. Unter „Mehr“, „Sicherung“ kannst du:
 
 - mit „Jetzt sichern“ sofort eine Sicherung anlegen,
 - mit „Zurückholen“ einen früheren Stand wiederherstellen. Der jetzige Stand wird vorher gesichert,
-- mit „Herunterladen“ eine Sicherung auf deinem PC ablegen. Mach das ab und zu, denn sonst liegt alles auf demselben Server. Die Datei enthält auch eure Mailadressen, aber nie das Mailpasswort,
-- mit „Datei vom Gerät zurückholen“ eine heruntergeladene Sicherung einspielen, zum Beispiel nach einer Neuinstallation. Das Mailpasswort trägst du danach neu ein.
+- mit „Herunterladen“ eine Sicherung auf deinem PC ablegen. Mach das ab und zu, denn sonst liegt alles auf demselben Server. Die Datei enthält auch eure Mailadressen, aber nie das Mailpasswort oder den API-Schlüssel,
+- mit „Datei vom Gerät zurückholen“ eine heruntergeladene Sicherung einspielen, zum Beispiel nach einer Neuinstallation. Mailpasswort und API-Schlüssel trägst du danach neu ein.
 
 ## Gut zu wissen
 

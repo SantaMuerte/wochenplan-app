@@ -1,4 +1,6 @@
-"""Wochenplan: kleine Web-App für Essensplan und Einkaufsliste. Nur Python-Standardbibliothek."""
+"""Wochenplan: kleine Web-App für Essensplan und Einkaufsliste.
+
+Braucht nur die Standardbibliothek, außer für den KI-Zugang (ki.py)."""
 
 import copy
 import datetime as dt
@@ -14,6 +16,8 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import brotzeit
+import ki
 import mailer
 import planner
 import preise
@@ -24,7 +28,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 STATIC = Path(__file__).parent / "static"
 VERSION = (Path(__file__).parent / "VERSION").read_text("utf-8").strip()
 KINDS = ("veg", "fleisch", "fisch", "suess")
-DATA_VERSION = 6
+DATA_VERSION = 7
 AVOID = ("laktose", "milcheiweiss")
 MILK = ("", "pruefen", "laktosefrei", "kuh")
 CHECK_DAYS = 7  # so oft werden die Preise abgerufen
@@ -36,6 +40,9 @@ BACKUP_KINDS = {"tag": "Automatisch", "hand": "Selbst gesichert", "update": "Vor
 BACKUP_RE = re.compile(r"(\d{4}-\d\d-\d\d)_(\d{6})_(" + "|".join(BACKUP_KINDS) + r")\.json")
 BACKUP_DAYS, BACKUP_WEEKS, BACKUP_OTHERS = 14, 8, 5
 MAX_UPLOAD = 10_000_000
+RATINGS = ("gut", "ok", "schlecht")
+MIN_RATINGS = 3  # vorher hat eine Monatsauswertung nichts, woraus sie lernen kann
+MAX_IMAGES, MAX_CALLS, MAX_BUYS = 4, 500, 2000
 MAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 
 
@@ -55,10 +62,18 @@ def default_members():
 def default_settings():
     return {
         "budget": 100.0, "max_meat": 2, "fish": 1, "plant_share": 50, "warm": "evening",
+        "supper_own": None, "bulk": {"on": False, "name": "Selgros"},
+        "ai": {"model": "claude-haiku-5-5", "auto": True},
         "markets": list(preise.MARKETS), "price_auto": True,
         "auto": {"on": True, "weekday": 6, "time": "08:30"},
         "mail": {"on": False, "user": "", "to": [], "host": "smtp.mail.me.com", "port": 587, "url": ""},
     }
+
+
+def new_in_7():
+    """Felder, die mit Datenversion 7 dazukamen."""
+    return {"ratings": {}, "stock": [], "buys": [], "insights": {"reports": [], "proposals": [], "rejected": []},
+            "ai": {"calls": [], "spent": 0, "topups": []}}
 
 
 class Store:
@@ -67,6 +82,7 @@ class Store:
     def __init__(self, folder):
         self.lock = threading.RLock()
         self.file, self.secret = folder / "wochenplan.json", folder / "mail-passwort"
+        self.ai_key = folder / "ki-schluessel"
         self.backups = folder / "sicherungen"
         self.backups.mkdir(parents=True, exist_ok=True)
         self.data = self._load()
@@ -99,7 +115,7 @@ class Store:
         return {"settings": default_settings(), "articles": seed.articles(), "recipes": seed.recipes(),
                 "base": seed.base(), "fixed": seed.fixed(), "version": DATA_VERSION, "dislikes": [], "members": default_members(),
                 "standard": everyone_home(), "presence": {}, "plans": {}, "auto_state": {},
-                "avoid": [], "avoid_known": False, "price_state": {}}
+                "avoid": [], "avoid_known": False, "price_state": {}, **new_in_7()}
 
     def _upgrade(self):
         if self.data.get("version", 1) < 2:
@@ -127,7 +143,32 @@ class Store:
                 if planner.warm_meal(self.data, week) == "noon" and (week < this_week or plan.get("got")):
                     plan["suppers"] = seed.old_suppers(week)
             self.data["version"] = 6
+        if self.data["version"] < 7:
+            self._to_version_7()
         self._upgrade_ticks()
+
+    def _to_version_7(self):
+        """Einfache Gerichte, Bewertungen, Vorrat und KI ergänzen. Abends zählt ab jetzt ein Mittelwert."""
+        data = self.data
+        for key, value in new_in_7().items():
+            data.setdefault(key, value)
+        for key, value in default_settings().items():
+            data["settings"].setdefault(key, value)
+        for rid, recipe in seed.recipes().items():
+            if rid in seed.V7_RECIPES:
+                data["recipes"].setdefault(rid, recipe)
+        this_week = planner.monday_of(dt.date.today()).isoformat()
+        for week, plan in data["plans"].items():
+            if planner.warm_meal(data, week) == "noon" and (week < this_week or plan.get("got")):
+                # Schon eingekauft oder vorbei: Die Brotzeiten bleiben, wie sie auf dem Plan standen.
+                plan["suppers"] = brotzeit.pick_suppers(data, week)
+            else:
+                plan.pop("suppers", None)
+            plan.pop("supper", None)
+        for rid, recipe in data["recipes"].items():
+            if not recipe["active"]:  # bisher „Schmeckt uns nicht“
+                data["ratings"].setdefault(rid, {"v": "schlecht", "date": dt.date.today().isoformat()})
+        data["version"] = 7
 
     def _update_recipes(self, known):
         """Mitgelieferte Rezepte erneuern, aber nur, wenn sie noch unverändert sind (Prüfsumme in known)."""
@@ -254,13 +295,28 @@ class Store:
             os.replace(tmp, self.file)
 
     def password(self):
-        return self.secret.read_text("utf-8").strip() if self.secret.exists() else ""
+        return self._read_secret(self.secret)
 
     def set_password(self, value):
+        self._write_secret(self.secret, value)
+
+    def key(self):
+        """API-Schlüssel für die KI. Er steht wie das Mailpasswort nie in Daten oder Sicherungen."""
+        return self._read_secret(self.ai_key)
+
+    def set_key(self, value):
+        self._write_secret(self.ai_key, value)
+
+    @staticmethod
+    def _read_secret(path):
+        return path.read_text("utf-8").strip() if path.exists() else ""
+
+    @staticmethod
+    def _write_secret(path, value):
         if not value:
-            self.secret.unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
             return
-        fd = os.open(self.secret, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(value)
 
@@ -314,6 +370,7 @@ class App:
         self.store = store
         self.mail_lock = threading.Lock()
         self.price_lock = threading.Lock()
+        self.ai_lock = threading.Lock()
 
     @property
     def data(self):
@@ -345,42 +402,50 @@ class App:
             old = self.plan(week)
             if old and not replace:
                 return old
-            here = planner.portions(self.data, week)["warm_people"]
-            plan = {"days": planner.pick_days(self.data, week, self.reserve(old)), "got": old["got"] if old else {},
+            data = planner.at(self.data, week)
+            here = planner.eaters(data, week)["warm_people"]
+            plan = {"days": planner.pick_days(data, week, self.reserve(old)), "got": old["got"] if old else {},
                     "skipped": [d for d in range(7) if not here[d]],
                     "extras": old["extras"] if old else []}
-            plan.update({k: old[k] for k in ("warm", "supper_from") if old and k in old})
+            plan.update({k: old[k] for k in ("warm", "supper_from", "suppers", "done", "missed", "settled", "used") if old and k in old})
             past = min(7, (dt.date.today() - dt.date.fromisoformat(week)).days)
-            for key in ("supper", "suppers"):  # Vergangene Abende bleiben, wie sie waren.
-                if past > 0 and old and old.get(key):
-                    plan[key] = old[key][:past] + [None] * (7 - past)
+            if old and past > 0:  # Vergangene Tage bleiben, wie sie waren.
+                plan["days"][:past] = old["days"][:past]
+                self.fill_doubles(data, week, plan, past)
             self.data["plans"][week] = plan
-            self.thrift(week)
             self.store.save()
             return plan
 
+    def fill_doubles(self, data, week, plan, past):
+        """Steht ein neu gewähltes Gericht schon an einem vergangenen Tag, kommt ein anderes."""
+        for index in range(past, 7):
+            if plan["days"][index] and plan["days"][index] in plan["days"][:past]:
+                plan["days"][index] = planner.swap_day(data, week, plan["days"], index, self.reserve(plan))
+
     def view(self, week):
-        plan = self.plan(week)
-        factors = planner.portions(self.data, week)
-        base = {"week": week, "plan": plan, "presence": planner.presence(self.data, week),
+        plan, data = self.plan(week), planner.at(self.data, week)
+        factors = planner.portions(data, week)
+        base = {"week": week, "plan": plan, "presence": planner.presence(data, week),
                 "own_presence": week in self.data["presence"],
                 "people": {k: factors[k + "_people"] for k in ("noon", "evening", "rest")},
-                "warm": planner.warm_meal(self.data, week),
+                "warm": planner.warm_meal(data, week),
                 "factors": {k: factors[k] for k in ("full", "with_rest", "supper")}}
         if not plan:
             return base
-        days, shop = plan["days"], planner.shopping(self.data, plan["days"], factors, plan["extras"])
-        done = planner.tick_off(self.data, shop["main"] + shop["mid"], plan["got"])
-        done += [e["key"] for e in shop["extras"] + shop["fixed"] if e["key"] in plan["got"]]
-        base["plan"] = {**{k: v for k, v in plan.items() if k != "got"}, "checked": done}
-        suppers = [s and {**s, "nutrition": planner.nutrition(self.data, {**s, "kind": "suess"}, set())} for s in factors["suppers"]]
-        return {**base, "shopping": shop, "suppers": suppers,
-                "balance": planner.balance(self.data, days, factors), "lunches": planner.lunches(self.data, week),
-                "boxes": planner.boxes(self.data, week)}
+        days, shop = plan["days"], planner.shopping(data, plan["days"], factors, plan["extras"])
+        done = planner.tick_off(data, shop["main"] + shop["mid"], plan["got"])
+        done += [e["key"] for e in shop["extras"] + shop["fixed"] + shop["supper"] if e["key"] in plan["got"]]
+        base["plan"] = {**{k: v for k, v in plan.items() if k not in ("got", "done")}, "checked": done, "done": (plan.get("done") or {}).get("at", "")}
+        paid = [b["total"] for b in data["buys"] if b["kind"] == "woche" and b["week"] == week]
+        suppers = [s and {**s, "nutrition": planner.nutrition(data, {**s, "kind": "suess"}, set())} for s in factors["suppers"]]
+        return {**base, "shopping": shop, "paid": round(sum(paid), 2) if paid else None, "suppers": suppers,
+                "balance": planner.balance(data, days, factors), "lunches": planner.lunches(data, week),
+                "boxes": planner.boxes(data, week)}
 
     def state(self):
         settings = copy.deepcopy(self.data["settings"])
         settings["mail"]["has_password"] = bool(self.store.password())
+        settings["ai"]["has_key"] = bool(self.store.key())
         today = dt.date.today()
         return {"version": VERSION, "settings": settings, "articles": self.data["articles"], "recipes": self.data["recipes"],
                 "nutrition": {k: planner.nutrition(self.data, r) for k, r in self.data["recipes"].items()},
@@ -390,29 +455,59 @@ class App:
                 "avoided": sorted(planner.avoided(self.data)), "markets": preise.MARKETS,
                 "price_state": {**self.data["price_state"], "running": self.price_lock.locked()},
                 "usable": sum(planner.usable(self.data, r) for r in self.data["recipes"].values()),
-                "categories": seed.CATEGORIES,
+                "categories": seed.CATEGORIES, "ratings": self.data["ratings"], "eaten": self.eaten(today),
+                "supper": round(planner.supper_mean(self.data, today.month) * 7 * self.home(), 2),
+                "stock": self.stock_rows(today), "bulk_rows": planner.compare_bulk(self.data, today) if settings["bulk"]["on"] else [],
+                "buys": sorted(reversed(self.data["buys"]), key=lambda b: b["date"], reverse=True)[:60], "months": self.months(today),
+                "insights": {**self.data["insights"], "proposals": [
+                    {**p, "nutrition": planner.nutrition(self.data, p["recipe"])} for p in self.data["insights"]["proposals"]]},
+                "ai": self.ai_state(today), "ai_models": ki.MODELS,
                 "today": today.isoformat(), "this_week": planner.monday_of(today).isoformat(),
                 "next_week": planner.target_week(today).isoformat(),
                 "auto_state": self.data["auto_state"],
                 "backups": [{"name": n, "kind": BACKUP_KINDS[BACKUP_RE.fullmatch(n)[3]],
                              "at": f"{n[:10]}T{n[11:13]}:{n[13:15]}"} for n in self.store.backup_names()]}
 
-    def thrift(self, only=None):
-        """Wochen über dem Budget abends günstiger planen, aber nur, solange noch nichts abgehakt ist."""
-        today = dt.date.today()
-        for week, plan in self.data["plans"].items():
-            first = max(0, (today - dt.date.fromisoformat(week)).days)
-            if only not in (None, week) or first > 6 or plan["got"] or planner.warm_meal(self.data, week) != "noon":
-                continue
-            supper = planner.save_money(self.data, week, first, self.reserve(plan))
-            if supper:
-                plan["supper"] = supper
+    def home(self):
+        """Portionen, wenn alle da sind, gemessen an denen, für die alle Mengen gelten."""
+        return sum(planner.WEIGHTS[m["kind"]] for m in self.data["members"]) / planner.FULL_WEIGHT
 
-    def refill(self):
+    def eaten(self, today):
+        """{Gericht: {"n": wie oft gegessen, "last": zuletzt am}} aus allen vergangenen Tagen."""
+        out = {}
+        for week, plan in sorted(self.data["plans"].items()):
+            for index, rid in enumerate(plan["days"]):
+                day = dt.date.fromisoformat(week) + dt.timedelta(days=index)
+                if rid and day < today and index not in plan.get("missed", []):
+                    row = out.setdefault(rid, {"n": 0, "last": ""})
+                    row["n"], row["last"] = row["n"] + 1, day.isoformat()
+        return out
+
+    def settle(self, today):
+        """Vergangene Wochen abschließen: Was sie vom Vorrat verbraucht haben, wird endgültig abgezogen."""
+        this_week, changed = planner.monday_of(today).isoformat(), False
+        for week, plan in sorted(self.data["plans"].items()):
+            if week >= this_week or plan.get("settled"):
+                continue
+            data, changed = planner.at(self.data, week), True
+            used = planner.shopping(data, plan["days"], planner.portions(data, week))["used"] if self.data["stock"] else {}
+            for aid, n in used.items():
+                for lot in self.data["stock"]:
+                    if lot["a"] == aid and lot["from"] <= week:
+                        take = min(lot["n"], n)
+                        lot["n"], n = lot["n"] - take, n - take
+            self.data["stock"] = [lot for lot in self.data["stock"] if lot["n"] > 1e-6]
+            plan["settled"], plan["used"] = True, used
+        return changed
+
+    def refill(self, only=None):
         """Nach geänderter Anwesenheit: Tage ohne Esser leeren, wieder besetzte Tage füllen."""
         today = dt.date.today()
         for week, plan in sorted(self.data["plans"].items()):
-            here = planner.portions(self.data, week)["warm_people"]
+            if plan.get("done") and week != only:
+                continue
+            data = planner.at(self.data, week)
+            here = planner.eaters(data, week)["warm_people"]
             for index, people in enumerate(here):
                 if dt.date.fromisoformat(week) + dt.timedelta(days=index) < today:
                     continue
@@ -423,7 +518,7 @@ class App:
                 elif people and index in skipped:
                     if not plan["days"][index]:
                         plan["days"][index] = planner.swap_day(
-                            self.data, week, plan["days"], index, self.reserve(plan))
+                            data, week, plan["days"], index, self.reserve(plan))
                     skipped.remove(index)
 
     def adapt(self):
@@ -435,13 +530,12 @@ class App:
                 recipe = self.data["recipes"].get(rid)
                 if not recipe or monday + dt.timedelta(days=index) < today or planner.usable(self.data, recipe):
                     continue
-                if plan["got"]:  # es wurde schon eingekauft
+                if plan["got"] or plan.get("done"):  # es wurde schon eingekauft
                     kept = True
                     continue
                 new = planner.swap_day(self.data, week, plan["days"], index, self.reserve(plan))
                 plan["days"][index] = "" if new == rid else new
                 changed.append(planner.DAYS[index])
-        self.thrift()
         return {"changed": changed, "kept": kept}
 
     def mail_plan(self, week):
@@ -516,13 +610,19 @@ class App:
             store.data = new
             store._upgrade()
             fill(new, {"dislikes": [], "fixed": seed.fixed(), "standard": everyone_home(), "presence": {}, "avoid": [],
-                       "avoid_known": False, "price_state": {}, "settings": default_settings()})
+                       "avoid_known": False, "price_state": {}, **new_in_7(), "settings": default_settings()})
             # Das gespeicherte Passwort gehört zum jetzigen Mailkonto, deshalb bleibt es dabei.
             if store.password():
                 new["settings"]["mail"] = copy.deepcopy(old["settings"]["mail"])
             else:
                 new["settings"]["mail"]["on"] = False
+            # Verbrauchtes KI-Guthaben kommt durch eine alte Sicherung nicht zurück.
+            if old["ai"]["calls"] or old["ai"]["topups"]:
+                new["ai"] = copy.deepcopy(old["ai"])
+            if new["settings"]["ai"]["model"] not in ki.MODELS:
+                new["settings"]["ai"] = default_settings()["ai"]
             new["auto_state"] = old["auto_state"]  # sonst ginge die Mail dieser Woche noch einmal raus
+            self.settle(dt.date.today())
             self.refill()
             for article in new["articles"].values():
                 preise.apply(article, new["settings"]["markets"], dt.date.today())
@@ -536,6 +636,8 @@ class App:
             dt.time(hour, minute)
             if new["settings"]["auto"]["weekday"] not in range(7):
                 raise ValueError("Wochentag")
+            for lot in new["stock"]:
+                dt.date.fromisoformat(lot["from"]), lot["a"], lot["n"] + 0
             for state_key in ("tried", "last"):
                 if new["price_state"].get(state_key):
                     dt.datetime.fromisoformat(new["price_state"][state_key])
@@ -563,7 +665,6 @@ class App:
         today, markets = dt.date.today(), self.data["settings"]["markets"]
         for article in self.data["articles"].values():
             preise.apply(article, markets, today)
-        self.thrift()
 
     def check_prices(self, get=preise.fetch):
         """Preise abrufen und übernehmen. False, wenn schon eine Prüfung läuft."""
@@ -620,7 +721,7 @@ class App:
         handler = getattr(self, "do_" + name.replace("/", "_"), None)
         if not handler:
             raise Problem("Diese Aktion gibt es nicht.")
-        if name in ("mail/test", "mail/plan"):  # Netzwerk, daher ohne Datensperre
+        if name in ("mail/test", "mail/plan", "ai/key", "ai/receipt", "ai/report"):  # Netzwerk, daher ohne Datensperre
             return handler(body)
         with self.store.lock:
             result = handler(body)
@@ -637,32 +738,56 @@ class App:
         plan, index = self.need_plan(week), number(body.get("day"), "Tag", 0, 6, True)
         rid = body.get("recipe")
         if rid is None:
-            rid = planner.swap_day(self.data, week, plan["days"], index, self.reserve(plan))
+            rid = planner.swap_day(planner.at(self.data, week), week, plan["days"], index, self.reserve(plan))
         elif rid and rid not in self.data["recipes"]:
             raise Problem("Dieses Rezept gibt es nicht mehr.")
         plan["days"][index] = rid
-        self.thrift(week)
-        return self.view(week)
-
-    def do_plan_supper(self, body):
-        """Eine andere Brotzeit für einen Abend. Die Wahl bleibt gespeichert."""
-        week = str(body.get("week"))
-        plan, index = self.need_plan(week), number(body.get("day"), "Tag", 0, 6, True)
-        if planner.warm_meal(self.data, week) != "noon" or not planner.portions(self.data, week)["supper"][index]:
-            raise Problem("An diesem Abend ist keine Brotzeit geplant.")
-        if dt.date.fromisoformat(week) + dt.timedelta(days=index) < dt.date.today():
-            raise Problem("Dieser Abend ist schon vorbei.")
-        sorts = planner.swap_supper(self.data, week, index, self.reserve(plan))
-        plan["supper"] = plan.get("supper") or [None] * 7
-        plan["supper"][index] = {"own": True, "sorts": sorts}
+        plan["missed"] = [d for d in plan.get("missed", []) if d != index]
         return self.view(week)
 
     def do_plan_move(self, body):
         week = str(body.get("week"))
-        days = self.need_plan(week)["days"]
+        plan = self.need_plan(week)
+        days = plan["days"]
         a, b = (number(body.get(k), "Tag", 0, 6, True) for k in ("day", "to"))
         days[a], days[b] = days[b], days[a]
+        plan["missed"] = [d for d in plan.get("missed", []) if d not in (a, b)]
         return self.view(week)
+
+    def do_plan_done(self, body):
+        """Einkauf erledigt: Preise, Grundeinkauf und Regeln dieser Woche festhalten. on: False nimmt das zurück."""
+        week = str(body.get("week"))
+        plan = self.need_plan(week)
+        if body.get("on") and not plan.get("done"):
+            stock = planner.available(self.data, week)
+            plan["done"] = {**planner.snapshot(self.data, dt.datetime.now().isoformat(timespec="minutes")), "stock": stock}
+        elif not body.get("on") and plan.get("done"):
+            then = plan.pop("done")["settings"]["warm"]
+            if then != self.data["settings"]["warm"]:
+                self.switch_warm(week, plan, then, self.data["settings"]["warm"])
+            self.refill()  # Holt nach, was sich inzwischen geändert hat.
+            self.adapt()
+        return self.view(week)
+
+    @staticmethod
+    def switch_warm(week, plan, old, new):
+        """Die warme Mahlzeit einer Woche umstellen: Vergangenes bleibt, in der laufenden gilt es ab heute."""
+        today = dt.date.today()
+        this_week = planner.monday_of(today).isoformat()
+        if week < this_week:
+            plan.setdefault("warm", old)
+        elif week == this_week:
+            plan["supper_from"] = today.weekday()
+        if new == "evening" and week >= this_week:
+            plan.pop("suppers", None)
+
+    def do_plan_missed(self, body):
+        """Das Gericht gab es an diesem Tag gar nicht, es zählt nicht als gegessen."""
+        week = str(body.get("week"))
+        plan, index = self.need_plan(week), number(body.get("day"), "Tag", 0, 6, True)
+        missed = set(plan.get("missed", [])) - {index}
+        plan["missed"] = sorted(missed | {index} if body.get("on") else missed)
+        return self.state()
 
     def do_plan_check(self, body):
         week = str(body.get("week"))
@@ -672,7 +797,8 @@ class App:
             return self.view(week)
         amount = body.get("amount")
         if amount is None:  # Extra ohne Menge oder noch die alte Oberfläche auf dem Handy
-            shop = planner.shopping(self.data, plan["days"], planner.portions(self.data, week))
+            data = planner.at(self.data, week)
+            shop = planner.shopping(data, plan["days"], planner.portions(data, week))
             amount = next((r["amount"] for r in shop["main"] + shop["mid"] if r["key"] == key), 0)
         # Die größere Menge zählt, falls ein Handy ein Häkchen aus einer älteren Liste nachreicht.
         plan["got"][key] = max(plan["got"].get(key, 0), number(amount, "Menge", 0, 1e7))
@@ -747,8 +873,8 @@ class App:
         new["budget"] = number(body.get("budget"), "Budget", 1, 5000)
         new["max_meat"] = number(body.get("max_meat"), "Fleischgerichte", 0, 7, True)
         new["fish"] = number(body.get("fish"), "Fischgerichte", 0, 7, True)
-        # Diese vier haben eigene Dialoge. Ein Handy mit alter Oberfläche schickt sie nicht mit.
-        new.update({k: old[k] for k in ("plant_share", "markets", "price_auto", "warm")})
+        # Diese haben eigene Dialoge. Ein Handy mit alter Oberfläche schickt sie nicht mit.
+        new.update({k: old[k] for k in ("plant_share", "markets", "price_auto", "warm", "supper_own", "bulk", "ai")})
         auto, mail = body.get("auto") or {}, body.get("mail") or {}
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(auto.get("time"))):
             raise Problem("Bitte eine gültige Uhrzeit eintragen.")
@@ -779,24 +905,19 @@ class App:
             raise Problem("Gespeichert, aber der Mailversand bleibt aus: Es fehlen noch iCloud-Adresse, "
                           "Empfänger oder app-spezifisches Passwort.")
         self.data["settings"] = new
-        self.thrift()
         return self.state()
 
     def do_warm(self, body):
         """Wann es das warme Gericht gibt. Die geplanten Gerichte bleiben, Mengen und zweite Mahlzeit ändern sich."""
         if body.get("warm") not in planner.MEALS:
             raise Problem("Bitte mittags oder abends auswählen.")
-        old, today = self.data["settings"]["warm"], dt.date.today()
+        old = self.data["settings"]["warm"]
         if body["warm"] != old:
-            this_week = planner.monday_of(today).isoformat()
             for week, plan in self.data["plans"].items():
-                if week < this_week:
-                    plan.setdefault("warm", old)
-                elif week == this_week:
-                    plan["supper_from"] = today.weekday()
+                if not plan.get("done"):  # sonst rechnet die Woche weiter mit dem, was beim Einkauf galt
+                    self.switch_warm(week, plan, old, body["warm"])
         self.data["settings"]["warm"] = body["warm"]
         self.refill()
-        self.thrift()
         return self.state()
 
     def do_presence(self, body):
@@ -819,8 +940,7 @@ class App:
                 self.data["presence"].pop(week, None)
             else:
                 self.data["presence"][week] = table
-        self.refill()
-        self.thrift()
+        self.refill(None if body.get("standard") else week)
         return self.view(week)
 
     def do_members(self, body):
@@ -859,9 +979,26 @@ class App:
         recipe = self.data["recipes"].get(str(body.get("id")))
         if not recipe:
             raise Problem("Dieses Rezept gibt es nicht mehr.")
-        recipe["active"] = bool(body.get("active"))
+        return self.rate(recipe, "" if body.get("active") else "schlecht")
+
+    def rate(self, recipe, value):
+        """Gemeinsame Bewertung. Was nicht schmeckt, wird nicht mehr geplant und an kommenden Tagen ersetzt."""
+        old = (self.data["ratings"].get(recipe["id"]) or {}).get("v")
+        if value:
+            self.data["ratings"][recipe["id"]] = {"v": value, "date": dt.date.today().isoformat()}
+        elif old:
+            del self.data["ratings"][recipe["id"]]
+        recipe["active"] = value != "schlecht"
         result = self.adapt()
         return {**self.state(), **result}
+
+    def do_rate(self, body):
+        recipe = self.data["recipes"].get(str(body.get("id")))
+        if not recipe:
+            raise Problem("Dieses Rezept gibt es nicht mehr.")
+        if body.get("value") not in ("", *RATINGS):
+            raise Problem("Diese Bewertung gibt es nicht.")
+        return self.rate(recipe, body["value"])
 
     def do_recipe(self, body):
         rid = str(body.get("id") or "")
@@ -878,7 +1015,6 @@ class App:
             "items": items(self.data, body.get("items")),
             "steps": words(body.get("steps"), "Die Zubereitung", 4000, False),
             "hint": words(body.get("hint"), "Der Hinweis", 500, False), "active": bool(body.get("active"))}
-        self.thrift()
         return self.state()
 
     def do_recipe_delete(self, body):
@@ -886,6 +1022,7 @@ class App:
         if any(rid in p["days"] for w, p in self.data["plans"].items() if w >= now):
             raise Problem("Das Rezept steht im aktuellen Plan. Tausche es dort zuerst aus.")
         self.data["recipes"].pop(rid, None)
+        self.data["ratings"].pop(rid, None)
         return self.state()
 
     @staticmethod
@@ -908,7 +1045,6 @@ class App:
                          "name": words(raw.get("name"), "Der Name"), "on": bool(raw.get("on")),
                          "price": number(raw.get("price"), "Betrag", 0, 1000)})
         self.data["fixed"] = rows
-        self.thrift()
         return self.state()
 
     def do_article(self, body):
@@ -946,7 +1082,9 @@ class App:
             "id": aid, "name": words(body.get("name"), "Der Name"), "unit": body["unit"],
             "pack": pack, "price": price,
             "cat": body["cat"], "stock": bool(body.get("stock")), "staple": bool(body.get("staple")),
-            "nutri": self.nutri(body.get("nutri"), body["unit"])}
+            "nutri": self.nutri(body.get("nutri"), body["unit"]), **({"bulk": old["bulk"]} if kept and old.get("bulk") else {})}
+        if not kept:
+            self.data["stock"] = [lot for lot in self.data["stock"] if lot["a"] != aid]
         if not kept:
             for other in self.data["articles"].values():
                 for key in ("swap", "swap_lf"):
@@ -975,12 +1113,369 @@ class App:
             part[:] = [i for i in part if i["a"] != aid]
         self.data["articles"].pop(aid, None)
         self.data["dislikes"] = [a for a in self.data["dislikes"] if a != aid]
+        self.data["stock"] = [lot for lot in self.data["stock"] if lot["a"] != aid]
         return self.state()
 
     def do_base(self, body):
         self.data["base"] = {part: items(self.data, body.get(part)) for part in ("main", "mid")}
-        self.thrift()
         return self.state()
+
+    def do_supper(self, body):
+        """Betrag für die Brotzeit: leer heißt Mittelwert aus den Marktpreisen."""
+        own = str(body.get("own") if body.get("own") is not None else "").strip()
+        self.data["settings"]["supper_own"] = number(own, "Betrag", 0, 1000) if own else None
+        return self.state()
+
+    # ---------- Einkäufe, Großmarkt und Vorrat ----------
+
+    def months(self, today):
+        """Ausgaben nach Geschäft für diesen und die beiden Monate davor, mit dem Budget des Monats."""
+        out, first = [], today.replace(day=1)
+        for _ in range(3):
+            after = (first + dt.timedelta(days=32)).replace(day=1)
+            shops = {}
+            for buy in self.data["buys"]:
+                if first.isoformat() <= buy["date"] < after.isoformat():
+                    shops[buy["shop"]] = round(shops.get(buy["shop"], 0) + buy["total"], 2)
+            out.append({"month": first.isoformat()[:7], "shops": shops, "total": round(sum(shops.values()), 2),
+                        "budget": round(self.data["settings"]["budget"] * (after - first).days / 7, 2)})
+            first = (first - dt.timedelta(days=1)).replace(day=1)
+        return out
+
+    def stock_rows(self, today):
+        """Vorrat je Artikel mit der Zahl der Wochen, die er noch reicht."""
+        total = {}
+        for lot in self.data["stock"]:
+            total[lot["a"]] = total.get(lot["a"], 0) + lot["n"]
+        need = planner.monthly_need(self.data, today) if total else {}
+        return [{"a": aid, "n": round(n, 2), "weeks": round(n / need[aid] * planner.BULK_MONTH, 1) if need.get(aid) else None}
+                for aid, n in total.items() if aid in self.data["articles"]]
+
+    def start_week(self, today):
+        """Ab welcher Woche neuer Vorrat zählt: ab der ersten, für die noch nicht eingekauft ist."""
+        this = planner.monday_of(today).isoformat()
+        plan = self.data["plans"].get(this) or {}
+        bought = plan.get("got") or plan.get("done") or today.weekday() >= 4
+        done = max((w for w, p in self.data["plans"].items() if p.get("done")), default="")
+        last = max(done, this if bought else "")
+        return (dt.date.fromisoformat(last) + dt.timedelta(days=7)).isoformat() if last >= this else this
+
+    @staticmethod
+    def a_date(value, name):
+        try:
+            return dt.date.fromisoformat(str(value))
+        except ValueError:
+            raise Problem(f"{name}: Bitte ein gültiges Datum eintragen.") from None
+
+    def do_buy(self, body):
+        """Einen Einkauf merken. kind "woche": für eine Woche, "vorrat": Großeinkauf für mehrere Wochen."""
+        bid, today = str(body.get("id") or ""), dt.date.today()
+        if not re.fullmatch(r"[a-z0-9]{4,20}", bid):
+            raise Problem("Ungültige Anfrage.")
+        if any(b["id"] == bid for b in self.data["buys"]):  # doppelt abgeschickt
+            return self.state()
+        if body.get("kind") not in ("woche", "vorrat"):
+            raise Problem("Bitte auswählen, wofür der Einkauf ist.")
+        day = self.a_date(body.get("date"), "Datum")
+        if not today - dt.timedelta(days=366) <= day <= today + dt.timedelta(days=1):
+            raise Problem("Das Datum liegt zu weit weg.")
+        rows = []
+        for raw in (body.get("items") or [])[:200]:
+            aid = str(raw.get("a") or "")
+            if aid and aid not in self.data["articles"]:
+                raise Problem("Einen Artikel gibt es nicht mehr. Bitte neu auswählen.")
+            name = words(raw.get("name"), "Der Artikel", needed=False) or (self.data["articles"][aid]["name"] if aid else "")
+            if not name:
+                continue
+            rows.append({"a": aid, "name": name, "price": number(raw.get("price") or 0, f"Preis für {name}", -1000, 5000),
+                         "count": number(raw.get("count") or 1, f"Packungen für {name}", 0.01, 1000),
+                         "n": number(raw.get("n") or 0, f"Menge für {name}", 0, 1e6) if aid else 0})
+        buy = {"id": bid, "date": day.isoformat(), "shop": words(body.get("shop"), "Das Geschäft", 40), "kind": body["kind"],
+               "total": number(body.get("total"), "Gesamtbetrag", 0, 10000), "items": rows}
+        if buy["kind"] == "vorrat":
+            stocked = [r for r in rows if r["a"] and r["n"] > 0]
+            if not stocked:
+                raise Problem("Für den Monatsvorrat fehlt mindestens ein Artikel mit Menge, damit die App ihn später abziehen kann.")
+            buy["weeks"] = number(body.get("weeks") or 4, "Wochen", 1, 26, True)
+            buy["from"] = self.start_week(today)
+            for row in stocked:
+                self.data["stock"].append({"a": row["a"], "n": row["n"], "from": buy["from"], "buy": bid})
+        else:
+            self.plan(body.get("week"))
+            buy["week"] = str(body["week"])
+        self.data["buys"] = [*self.data["buys"], buy][-MAX_BUYS:]
+        if body.get("prices"):
+            self.learn_prices(buy)
+        return self.state()
+
+    def learn_prices(self, buy):
+        """Preise aus einem Einkauf übernehmen, im Großmarkt als Großpackung, sonst als Preis des Markts."""
+        shop, today = buy["shop"].strip().lower(), dt.date.today()
+        bulk = shop == self.data["settings"]["bulk"]["name"].strip().lower()
+        market = next((m for m, label in preise.MARKETS.items() if shop in (label.lower(), m)), None)
+        for row in buy["items"]:
+            if not row["a"] or row["n"] <= 0 or row["price"] <= 0:
+                continue
+            article = self.data["articles"][row["a"]]
+            offer = {"price": round(row["price"] / row["count"], 2), "pack": round(row["n"] / row["count"], 3), "date": buy["date"]}
+            if offer["price"] < 0.01 or offer["pack"] < 0.01:
+                continue
+            ratio = preise.unit_price(offer) / (article["guide"] or preise.unit_price(offer))
+            if not 1 / preise.PLAUSIBLE / 2 <= ratio <= preise.PLAUSIBLE * 2:
+                continue  # wahrscheinlich eine falsch gelesene Menge
+            if bulk:
+                article["bulk"] = offer
+            elif market:
+                old = article["quotes"].get(market)
+                if not old or old["date"] <= buy["date"]:
+                    article["quotes"][market] = {**offer, "name": "", "source": "hand"}
+        self.reprice()
+
+    def do_buy_delete(self, body):
+        """Einen Einkauf löschen, auch den Rest davon im Vorrat."""
+        bid = str(body.get("id"))
+        self.data["buys"] = [b for b in self.data["buys"] if b["id"] != bid]
+        self.data["stock"] = [lot for lot in self.data["stock"] if lot.get("buy") != bid]
+        return self.state()
+
+    def do_stock(self, body):
+        """Den Vorrat eines Artikels berichtigen, 0 heißt aufgebraucht."""
+        aid, today = str(body.get("a")), dt.date.today()
+        if aid not in self.data["articles"]:
+            raise Problem("Diesen Artikel gibt es nicht mehr.")
+        n, lots = number(body.get("n"), "Menge", 0, 1e6), [lot for lot in self.data["stock"] if lot["a"] == aid]
+        self.data["stock"] = [lot for lot in self.data["stock"] if lot["a"] != aid]
+        if n:
+            self.data["stock"].append({"a": aid, "n": n, "from": min([lot["from"] for lot in lots] or [self.start_week(today)]),
+                                       **({"buy": lots[0]["buy"]} if lots and lots[0].get("buy") else {})})
+        return self.state()
+
+    def do_bulk(self, body):
+        """Großmarkt-Vergleich an oder aus und wie der Großmarkt heißt."""
+        self.data["settings"]["bulk"] = {"on": bool(body.get("on")), "name": words(body.get("name"), "Der Name", 40)}
+        return self.state()
+
+    def do_bulk_price(self, body):
+        """Preis einer Großpackung, leer heißt löschen."""
+        article = self.data["articles"].get(str(body.get("id") or ""))
+        if not article:
+            raise Problem("Diesen Artikel gibt es nicht mehr.")
+        if not str(body.get("price") or "").strip():
+            article.pop("bulk", None)
+            return self.state()
+        tax = number(body.get("tax") or 0, "Mehrwertsteuer", 0, 25)
+        article["bulk"] = {"price": round(number(body["price"], "Preis", 0.01, 5000) * (1 + tax / 100), 2),
+                           "pack": number(body.get("pack"), "Packung", 0.01, 1e6), "date": dt.date.today().isoformat()}
+        return self.state()
+
+    # ---------- KI: Kassenbon und Monatsauswertung ----------
+
+    def ai_state(self, today):
+        """Kosten und berechnetes Guthaben. Den echten Stand kennt nur die Abrechnungsseite."""
+        ai = self.data["ai"]
+        month = sum(c["usd"] for c in ai["calls"] if c["at"][:7] == today.isoformat()[:7])
+        left = sum(t["usd"] for t in ai["topups"]) - ai["spent"] if ai["topups"] else None
+        return {"spent": round(ai["spent"], 4), "month": round(month, 4), "left": left if left is None else round(left, 4),
+                "topups": ai["topups"][-12:], "calls": ai["calls"][-20:], "running": self.ai_lock.locked()}
+
+    def ask_ai(self, what, work):
+        """work(Schlüssel, Modell) ausführen und die Kosten verbuchen, auch wenn die Antwort unbrauchbar war."""
+        with self.store.lock:
+            key, model = self.store.key(), self.data["settings"]["ai"]["model"]
+        if not key:
+            raise Problem("Dafür braucht die App einen API-Schlüssel. Trage ihn unter „KI-Zugang“ ein.")
+        if not self.ai_lock.acquire(blocking=False):
+            raise Problem("Die KI arbeitet gerade noch an der letzten Anfrage. Bitte warte kurz.")
+        try:
+            usage = None
+            try:
+                result, usage = work(key, model)
+                return result
+            except ki.KiError as e:
+                usage = e.usage
+                raise Problem(str(e)) from e
+            finally:
+                if usage:
+                    with self.store.lock:
+                        ai, usd = self.data["ai"], ki.cost(model, usage)
+                        ai["spent"] += usd
+                        ai["calls"] = [*ai["calls"], {"at": dt.datetime.now().isoformat(timespec="minutes"), "what": what,
+                                                      "model": model, "in": usage[0], "out": usage[1], "usd": usd}][-MAX_CALLS:]
+                        self.store.save()
+        finally:
+            self.ai_lock.release()
+
+    def do_ai_key(self, body):
+        """Schlüssel und Modell speichern. Ein neuer Schlüssel wird vorher kostenlos geprüft."""
+        key, model = str(body.get("key") or "").strip(), body.get("model")
+        if model not in ki.MODELS:
+            raise Problem("Bitte ein Modell aus der Liste wählen.")
+        if key and not re.fullmatch(r"sk-ant-[\w-]{10,300}", key):
+            raise Problem("Das sieht nicht nach einem API-Schlüssel aus. Er beginnt mit sk-ant-.")
+        if key.startswith("sk-ant-admin"):
+            raise Problem("Das ist ein Admin-Schlüssel. Bitte erstelle unter „API keys“ einen normalen.")
+        if key and not body.get("remove"):
+            try:
+                ki.check_key(key, model)
+            except ki.KiError as e:
+                raise Problem(str(e)) from e
+        with self.store.lock:
+            if body.get("remove"):
+                self.store.set_key("")
+            elif key:
+                self.store.set_key(key)
+                # Die erste automatische Auswertung kommt am nächsten Monatsanfang.
+                self.data["insights"].setdefault("auto_month", f"{dt.date.today():%Y-%m}")
+            self.data["settings"]["ai"] = {"model": model, "auto": bool(body.get("auto"))}
+            self.store.save()
+            return json.loads(json.dumps(self.state()))
+
+    def do_ai_topup(self, body):
+        """Aufladung eintragen oder, mit exact, den Stand von der Abrechnungsseite übernehmen."""
+        ai, today = self.data["ai"], dt.date.today().isoformat()
+        usd = number(body.get("usd"), "Betrag in Dollar", 0 if body.get("exact") else 0.01, 10000)
+        if body.get("exact"):
+            # Abweichungen zählen als Ausgleich, damit bisherige Kosten stehen bleiben.
+            usd -= sum(t["usd"] for t in ai["topups"]) - ai["spent"]
+        ai["topups"].append({"date": today, "usd": round(usd, 6), **({"exact": True} if body.get("exact") else {})})
+        return self.state()
+
+    def do_ai_receipt(self, body):
+        """Fotos eines Bons auslesen. Gespeichert wird noch nichts, das macht erst do_buy nach der Kontrolle."""
+        images = []
+        for raw in (body.get("images") or [])[:MAX_IMAGES]:
+            found = re.fullmatch(r"data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)", str(raw))
+            if not found:
+                raise Problem("Das Foto hat ein Format, das die App nicht kennt.")
+            images.append((found[1], found[2]))
+        if not images:
+            raise Problem("Bitte zuerst ein Foto auswählen.")
+        with self.store.lock:
+            articles = [{k: a[k] for k in ("id", "name", "unit", "pack")} for a in self.data["articles"].values()]
+        answer = self.ask_ai("Kassenbon", lambda key, model: ki.read_receipt(key, model, images, articles))
+        if not answer.get("readable") or not answer.get("items"):
+            raise Problem("Auf dem Foto war kein Kassenbon zu erkennen. Fotografiere ihn flach, hell und von oben, "
+                          "einen langen Bon in mehreren Abschnitten.")
+        known, rows = {a["id"]: a for a in articles}, []
+        for item in answer["items"][:200]:
+            aid = item["article"] if item["article"] in known else ""
+            count = item["count"] if 0 < item["count"] <= 1000 else 1
+            # Steht keine Menge auf dem Bon, gilt die übliche Packung. Das Feld ist zur Kontrolle markiert.
+            n = item["amount"] if aid and item["amount"] > 0 else count * known[aid]["pack"] if aid else 0
+            rows.append({"a": aid, "name": item["text"].strip()[:120] or "Unbekannt", "price": round(item["price"], 2), "count": count,
+                         "n": round(n, 3), "guess": bool(aid) and not item["amount"] > 0})
+        try:
+            day = dt.date.fromisoformat(answer["date"])
+            day = day if dt.date.today() - dt.timedelta(days=366) <= day <= dt.date.today() else dt.date.today()
+        except ValueError:
+            day = dt.date.today()
+        return {"shop": answer["shop"].strip()[:40], "date": day.isoformat(), "total": round(max(0, answer["total"]), 2),
+                "items": rows, "sum": round(sum(r["price"] for r in rows), 2)}
+
+    def report_facts(self, today):
+        """Was die KI für die Auswertung bekommt: Gerichte, Bewertungen und Regeln, keine Namen."""
+        data, eaten, notes = self.data, self.eaten(today), self.data["insights"]
+        words_for = {"gut": "schmeckt gut", "ok": "geht so", "schlecht": "schmeckt nicht"}
+        dishes = [{"name": r["name"], "art": r["kind"], "minuten": r["minutes"],
+                   "bewertung": words_for[data["ratings"][rid]["v"]] if rid in data["ratings"] else "keine",
+                   "gegessen": eaten.get(rid, {"n": 0})["n"]}
+                  for rid, r in data["recipes"].items() if rid in data["ratings"] or rid in eaten]
+        since = notes["reports"][-1]["at"][:10] if notes["reports"] else ""
+        flops = sum(r["v"] == "schlecht" and r["date"] >= since for r in data["ratings"].values())
+        fits = [a for a in data["articles"].values() if not planner.skipped(data, {"a": a["id"], "n": 1})]
+        return {"anzahl": min(6, max(3, flops)), "monat": today.month, "gerichte": dishes,
+                "vorhanden": [r["name"] for r in data["recipes"].values()] + [p["recipe"]["name"] for p in notes["proposals"]],
+                "abgelehnt": notes["rejected"][-100:],
+                "unvertraeglich": sorted(planner.avoided(data)), "mag_keiner": [data["articles"][a]["name"] for a in data["dislikes"]],
+                "artikel": [{"id": a["id"], "name": a["name"], "einheit": a["unit"], "packung": a["pack"]} for a in fits]}
+
+    def proposal(self, raw):
+        """Einen Vorschlag der KI in ein Rezept umrechnen. None, wenn er nicht zur App oder zum Haushalt passt."""
+        data, rows = self.data, {}
+        # Gefragt wird nach 4 Portionen für eine Mahlzeit, Rezepte gelten für 4,2 und außer bei Süßem samt Resten.
+        scale = planner.FULL_WEIGHT / 4 / (1 if raw["kind"] == "suess" else planner.DINNER_SHARE)
+        for item in raw["items"]:
+            article = data["articles"].get(item["article"])
+            if not article or not 0 < item["amount"] <= 4000 or article["unit"] == "Stk" and item["amount"] > 40:
+                return None
+            n = item["amount"] * scale
+            row = rows.setdefault(article["id"], {"a": article["id"], "n": 0})
+            row["n"] += max(1, round(n)) if article["unit"] == "Stk" else max(5, round(n / 5) * 5)
+            if item["optional"]:
+                row["opt"] = True
+        name, steps = raw["name"].strip()[:120], raw["steps"].strip()[:4000]
+        same = {r["name"].lower() for r in data["recipes"].values()} | {n.lower() for n in data["insights"]["rejected"]}
+        same |= {p["recipe"]["name"].lower() for p in data["insights"]["proposals"]}
+        recipe = {"id": "", "name": name, "kind": raw["kind"], "side": raw["side"].strip().lower()[:40],
+                  "minutes": min(600, max(1, raw["minutes"])), "months": [], "items": list(rows.values()), "steps": steps,
+                  "hint": "", "active": True}
+        if not name or name.lower() in same or len(rows) < 2 or not steps or not planner.usable(data, recipe):
+            return None
+        return {"id": "v" + uuid.uuid4().hex[:8], "recipe": recipe, "why": raw["why"].strip()[:300]}
+
+    def report(self, now):
+        """Auswertung holen und mit neuen Vorschlägen ablegen."""
+        with self.store.lock:
+            if len(self.data["ratings"]) < MIN_RATINGS:
+                raise Problem(f"Dafür braucht die App mindestens {MIN_RATINGS} bewertete Gerichte.")
+            facts, spent = self.report_facts(now.date()), self.data["ai"]["spent"]
+        answer = self.ask_ai("Auswertung", lambda key, model: ki.monthly_report(key, model, facts))
+        with self.store.lock:
+            notes, count = self.data["insights"], 0
+            for raw in answer["dishes"][:6]:
+                proposal = self.proposal(raw)
+                if proposal:
+                    notes["proposals"].append(proposal)
+                    count += 1
+            notes["proposals"] = notes["proposals"][-12:]
+            notes["reports"] = [*notes["reports"], {
+                "at": now.isoformat(timespec="minutes"), "text": answer["summary"].strip()[:3000], "new": count,
+                "usd": self.data["ai"]["spent"] - spent}][-24:]
+            notes["auto_month"], notes["error"] = f"{now:%Y-%m}", ""
+            self.store.save()
+
+    def do_ai_report(self, _body):
+        self.report(dt.datetime.now())
+        with self.store.lock:
+            return json.loads(json.dumps(self.state()))
+
+    def do_proposal(self, body):
+        """Einen Vorschlag in die Rezepte übernehmen oder ablehnen."""
+        notes = self.data["insights"]
+        found = next((p for p in notes["proposals"] if p["id"] == body.get("id")), None)
+        if not found:
+            raise Problem("Diesen Vorschlag gibt es nicht mehr.")
+        if body.get("accept"):
+            if any(i["a"] not in self.data["articles"] for i in found["recipe"]["items"]):
+                raise Problem("Eine Zutat dieses Vorschlags gibt es nicht mehr.")
+            rid = "r" + uuid.uuid4().hex[:8]
+            self.data["recipes"][rid] = {**found["recipe"], "id": rid}
+        else:
+            notes["rejected"] = [*notes["rejected"], found["recipe"]["name"]][-200:]
+        notes["proposals"] = [p for p in notes["proposals"] if p is not found]
+        return self.state()
+
+    def ai_tick(self, now):
+        """Einmal im Monat auswerten. Nach einem Fehler am nächsten Tag noch einmal, sonst erst im Monat darauf."""
+        with self.store.lock:
+            notes, month = self.data["insights"], f"{now:%Y-%m}"
+            if not (self.data["settings"]["ai"]["auto"] and self.store.key()) or now.hour < 6:
+                return
+            if notes.get("auto_month") == month or notes.get("tried") == f"{now:%Y-%m-%d}" or len(self.data["ratings"]) < MIN_RATINGS:
+                return
+            notes["tried"] = f"{now:%Y-%m-%d}"
+            self.store.save()
+        try:
+            self.report(now)
+        except Problem as e:
+            with self.store.lock:
+                self.data["insights"]["error"] = str(e)
+                self.store.save()
+
+    def settle_tick(self, now):
+        with self.store.lock:
+            if self.settle(now.date()):
+                self.store.save()
 
 
 class Server(ThreadingHTTPServer):
@@ -1062,7 +1557,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/backup/restore" and size > MAX_UPLOAD:
                 self.close_connection = True
                 return self.reply(400, {"error": "Die Datei ist zu groß für eine Sicherung vom Wochenplan."})
-            if not 0 <= size <= (MAX_UPLOAD if self.path == "/api/backup/restore" else 200_000):
+            if not 0 <= size <= (MAX_UPLOAD if self.path in ("/api/backup/restore", "/api/ai/receipt") else 200_000):
                 raise ValueError
             body = json.loads(self.rfile.read(size) or b"{}")
             if not isinstance(body, dict):
@@ -1077,7 +1572,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def scheduler(app):
     while True:
-        for job in (app.backup_tick, app.tick):
+        for job in (app.backup_tick, app.settle_tick, app.tick):
             try:
                 job(dt.datetime.now())
             except Exception:
@@ -1086,19 +1581,20 @@ def scheduler(app):
 
 
 def price_scheduler(app):
-    """Eigener Takt, damit eine langsame Preisabfrage weder Plan noch Mail aufhält."""
+    """Eigener Takt, damit langsame Abfragen von Preisen und KI weder Plan noch Mail aufhalten."""
     while True:
-        try:
-            app.price_tick(dt.datetime.now())
-        except Exception:
-            traceback.print_exc()
+        for job in (app.price_tick, app.ai_tick):
+            try:
+                job(dt.datetime.now())
+            except Exception:
+                traceback.print_exc()
         time.sleep(300)
 
 
 def main():
     app = App(Store(DATA_DIR))
     app.create(planner.target_week(dt.date.today()).isoformat())
-    app.thrift()  # Pläne aus älteren Versionen
+    app.settle(dt.date.today())
     app.store.save()
     Handler.app = app
     threading.Thread(target=scheduler, args=(app,), daemon=True).start()
