@@ -1,6 +1,6 @@
 # Wochenplan
 
-Kleine Web-App für Essensplan und Einkaufsliste im Heimnetz, gedacht für Unraid. Sie braucht keine Cloud. Alle Pläne und Einstellungen bleiben auf dem eigenen Server.
+Kleine Web-App für Essensplan und Einkaufsliste im Heimnetz, gedacht für Unraid. Alle Pläne und Einstellungen liegen auf dem eigenen Server. Nur wer Kassenbons auslesen oder eine Monatsauswertung erstellen lässt, schickt die dafür nötigen Daten an die KI von Anthropic. Alles andere läuft ohne KI.
 
 ## Einrichten
 
@@ -18,7 +18,7 @@ In Unraid unter „Docker“ auf „Nach Updates suchen“ und beim Wochenplan a
 
 - Die App hat kein eigenes Passwort und gehört nicht ins offene Internet. Den Port nicht im Router freigeben.
 - Alle Daten liegen in `appdata/wochenplan/data`.
-- Internetzugriff braucht nur die Preisprüfung (api.aldi-sued.de, prices.openfoodfacts.org) und der Mailversand.
+- Internetzugriff brauchen nur die Preisprüfung (api.aldi-sued.de, prices.openfoodfacts.org), der Mailversand und, falls ein eigener API-Schlüssel eingetragen ist, die KI (api.anthropic.com).
 - Mehr dazu steht in der [Anleitung](ANLEITUNG.md).
 
 ## Datenquellen
