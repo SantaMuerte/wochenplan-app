@@ -673,7 +673,18 @@ const actions = {
     const x = state.buys.find((y) => y.id === b.dataset.id);
     open(`${x.shop}, ${when(x.date)}`, `<p><b>${euro(x.total)}</b>, ${x.kind === "vorrat" ? `verteilt auf ${x.weeks} Wochen ab ${short(dateOf(x.from))}` : `für die Woche ab ${short(dateOf(x.week))}`}</p>
       ${x.items.length ? `<div class="card">${x.items.map((i) => `<div class="line"><span>${esc(i.name)}${i.a && state.articles[i.a] ? `<span class="soft">${esc(state.articles[i.a].name)}${i.n ? `, ${num(i.n)} ${unitName(state.articles[i.a])}` : ""}</span>` : ""}</span><span>${euro(i.price)}</span></div>`).join("")}</div>` : ""}
-      <button class="btn bad" data-do="buy-del" data-id="${esc(x.id)}">Einkauf löschen</button>${x.kind === "vorrat" ? `<p class="soft">Was davon noch im Monatsvorrat ist, verschwindet mit.</p>` : ""}`);
+      <div class="row"><button class="btn" data-do="buy-edit" data-id="${esc(x.id)}">Ändern</button><button class="btn bad" data-do="buy-del" data-id="${esc(x.id)}">Einkauf löschen</button></div>${x.kind === "vorrat" ? `<p class="soft">Was davon noch im Monatsvorrat ist, verschwindet mit.</p>` : ""}`);
+  },
+  "buy-edit": (b) => {
+    const x = structuredClone(state.buys.find((y) => y.id === b.dataset.id));
+    for (const i of x.items) if (!state.articles[i.a]) i.a = "";
+    newBuy({ ...x, edit: true });
+    drawBuy();
+  },
+  "buy-done": async (b) => {
+    const v = await run(() => api("plan/done", { week: b.dataset.week, on: true }), "Die Woche bleibt jetzt, wie sie ist.");
+    changes++;
+    if (v) { setView(v); render(); sheet.close(); }
   },
   "buy-del": async (b) => { if (confirmTwice(b) && await saveState("buy/delete", { id: b.dataset.id }, "Gelöscht.")) actions.buys(); },
 
@@ -766,13 +777,13 @@ function drawBuy(stay) {
   const articles = { "": "Keinem Artikel zugeordnet", ...Object.fromEntries(Object.values(state.articles).sort((a, b) => a.name.localeCompare(b.name, "de")).map((a) => [" " + a.id, a.name])) };
   const weeks = [...new Set([iso(dateOf(thisWeek(), -7)), thisWeek(), nextWeek(), f.week])].sort();
   const sum = f.items.reduce((x, i) => x + (parseFloat(String(i.price).replace(",", ".")) || 0), 0), total = parseFloat(String(f.total).replace(",", ".")) || 0;
-  open(f.scanned ? "Stimmt das so?" : "Einkauf eintragen", `${f.scanned ? `<p>Claude hat den Bon gelesen. Schau kurz drüber, gespeichert wird erst mit „Speichern“.</p>${Math.abs(sum - total) >= 0.02 ? `<p class="net off">Die Posten ergeben zusammen ${euro(sum)}, auf dem Bon stehen ${euro(total)}. Da fehlt etwas oder ist falsch gelesen.</p>` : ""}` : ""}
+  open(f.scanned ? "Stimmt das so?" : f.edit ? "Einkauf ändern" : "Einkauf eintragen", `${f.scanned ? `<p>Claude hat den Bon gelesen. Schau kurz drüber, gespeichert wird erst mit „Speichern“.</p>${Math.abs(sum - total) >= 0.02 ? `<p class="net off">Die Posten ergeben zusammen ${euro(sum)}, auf dem Bon stehen ${euro(total)}. Da fehlt etwas oder ist falsch gelesen.</p>` : ""}` : ""}
     <form data-form="buy"><div class="two"><label class="field"><span>Geschäft</span><input data-b="shop" value="${esc(f.shop)}" list="shops" maxlength="40" required></label><label class="field"><span>Datum</span><input type="date" data-b="date" value="${esc(f.date)}" max="${today()}" required></label></div>
     <datalist id="shops">${shops.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
     <div class="two"><label class="field"><span>Bezahlt in €</span><input data-b="total" value="${esc(num(f.total))}" inputmode="decimal" required></label>
     <label class="field"><span>Wofür</span><select data-b="kind">${options({ woche: "Eine Woche", vorrat: "Monatsvorrat" }, f.kind)}</select></label></div>
     ${f.kind === "woche" ? `<label class="field"><span>Für welche Woche</span><select data-b="week">${weeks.map((w) => `<option value="${w}" ${w === f.week ? "selected" : ""}>${short(dateOf(w))} bis ${short(dateOf(w, 6))}</option>`).join("")}</select></label>`
-      : `<label class="field"><span>Kosten auf so viele Wochen verteilen</span><input data-b="weeks" value="${esc(f.weeks)}" inputmode="numeric" required></label><p class="soft">Die Artikel mit Menge kommen in den Monatsvorrat. Die nächsten Einkaufslisten ziehen sie ab, bis sie aufgebraucht sind.</p>`}
+      : `<label class="field"><span>Kosten auf so viele Wochen verteilen</span><input data-b="weeks" value="${esc(f.weeks)}" inputmode="numeric" required></label><p class="soft">Die Artikel mit Menge kommen in den Monatsvorrat. Die nächsten Einkaufslisten ziehen sie ab, bis sie aufgebraucht sind.${f.edit ? " Was schon verbraucht ist, bleibt abgezogen." : ""}</p>`}
     <h3>Artikel${f.kind === "woche" ? ", wenn du die Preise festhalten willst" : ""}</h3>
     ${f.items.some((i) => i.guess) ? `<p class="soft">Rot umrandete Mengen standen nicht auf dem Bon. Dort steht die übliche Packung, bitte prüfen.</p>` : ""}
     ${f.items.map((r, i) => `<div class="buy" data-i="${i}">${r.name ? `<b>${esc(r.name)}</b>` : ""}<div class="edit"><select data-bi="a" aria-label="Artikel">${options(articles, r.a ? " " + r.a : "")}</select>
@@ -890,7 +901,15 @@ const submits = {
   supper: async (f) => { if (await saveState("supper", values(f), "Gespeichert.")) sheet.close(); },
   buy: async () => {
     const { images, scanned, sum, ...body } = form;
-    if (await saveState("buy", body, "Der Einkauf ist gespeichert.")) sheet.close();
+    const r = await saveState("buy", body, "Der Einkauf ist gespeichert.");
+    if (!r) return;
+    // Der neue Fensterinhalt ersetzt auch die Meldung, deshalb kommt sie danach noch einmal.
+    if (body.edit) { actions["buy-show"]({ dataset: { id: body.id } }); return toast("Die Änderung ist gespeichert."); }
+    if (!r.ask_done) return sheet.close();
+    form = null;
+    open("Ist der Einkauf erledigt?", `<p>Der Einkauf für die Woche ab ${short(dateOf(r.ask_done))} ist gespeichert. Habt ihr damit alles?</p>
+      <p class="soft">Bei „Ja“ bleibt die Woche, wie sie ist, auch wenn sich Preise oder Vorlieben ändern. Das kannst du auf der Einkaufsliste zurücknehmen.</p>
+      <div class="row"><button class="btn main" data-do="buy-done" data-week="${esc(r.ask_done)}">Ja, erledigt</button><button class="btn" data-do="close">Noch nicht</button></div>`);
   },
   bulk: async (f) => { if (await saveState("bulk", { name: f.name.value, on: f.on.checked }, "Gespeichert.")) drawBulk(); },
   bulkPrice: async (f) => { if (await saveState("bulk/price", { ...values(f), id: form.id }, "Gespeichert.")) drawBulk(); },
@@ -936,7 +955,7 @@ document.addEventListener("change", (e) => {
   else if ("receipt" in t.dataset && t.files.length) { const files = [...t.files]; t.value = ""; startReceipt(files); }
   else if ("missed" in t.dataset) saveState("plan/missed", { week, day: form.day, on: t.checked }, t.checked ? "Zählt nicht als gegessen." : "Zählt wieder als gegessen.");
   else if (t.dataset.b === "kind") drawBuy(true);
-  else if (t.dataset.b === "shop" && !form.scanned && isBulk(t.value) && form.kind !== "vorrat") { form.kind = "vorrat"; drawBuy(true); }
+  else if (t.dataset.b === "shop" && !form.scanned && !form.edit && isBulk(t.value) && form.kind !== "vorrat") { form.kind = "vorrat"; drawBuy(true); }
   else if (t.dataset.bi === "a") { const row = form.items[t.closest("[data-i]").dataset.i], a = state.articles[row.a]; if (a) Object.assign(row, { n: a.pack * (row.count || 1), guess: false }); drawBuy(true); }
   else if ("move" in t.dataset && t.value !== "") planCall("plan/move", { day: form.day, to: Number(t.value) }).then((ok) => ok && sheet.close());
 });

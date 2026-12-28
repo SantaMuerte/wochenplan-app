@@ -638,6 +638,8 @@ class App:
                 raise ValueError("Wochentag")
             for lot in new["stock"]:
                 dt.date.fromisoformat(lot["from"]), lot["a"], lot["n"] + 0
+            for buy in new["buys"]:
+                sum((buy.get("short") or {}).values())
             for state_key in ("tried", "last"):
                 if new["price_state"].get(state_key):
                     dt.datetime.fromisoformat(new["price_state"][state_key])
@@ -1168,16 +1170,20 @@ class App:
             raise Problem(f"{name}: Bitte ein gültiges Datum eintragen.") from None
 
     def do_buy(self, body):
-        """Einen Einkauf merken. kind "woche": für eine Woche, "vorrat": Großeinkauf für mehrere Wochen."""
+        """Einen Einkauf merken. kind "woche": für eine Woche, "vorrat": Großeinkauf für mehrere Wochen.
+        edit: einen gespeicherten Einkauf durch diese Angaben ersetzen."""
         bid, today = str(body.get("id") or ""), dt.date.today()
         if not re.fullmatch(r"[a-z0-9]{4,20}", bid):
             raise Problem("Ungültige Anfrage.")
-        if any(b["id"] == bid for b in self.data["buys"]):  # doppelt abgeschickt
+        old = next((b for b in self.data["buys"] if b["id"] == bid), None)
+        if body.get("edit") and not old:
+            raise Problem("Diesen Einkauf gibt es nicht mehr.")
+        if old and not body.get("edit"):  # doppelt abgeschickt
             return self.state()
         if body.get("kind") not in ("woche", "vorrat"):
             raise Problem("Bitte auswählen, wofür der Einkauf ist.")
         day = self.a_date(body.get("date"), "Datum")
-        if not today - dt.timedelta(days=366) <= day <= today + dt.timedelta(days=1):
+        if not today - dt.timedelta(days=366) <= day <= today + dt.timedelta(days=1) and not (old and old["date"] == day.isoformat()):
             raise Problem("Das Datum liegt zu weit weg.")
         rows = []
         for raw in (body.get("items") or [])[:200]:
@@ -1191,44 +1197,85 @@ class App:
                          "count": number(raw.get("count") or 1, f"Packungen für {name}", 0.01, 1000),
                          "n": number(raw.get("n") or 0, f"Menge für {name}", 0, 1e6) if aid else 0})
         buy = {"id": bid, "date": day.isoformat(), "shop": words(body.get("shop"), "Das Geschäft", 40), "kind": body["kind"],
-               "total": number(body.get("total"), "Gesamtbetrag", 0, 10000), "items": rows}
+               "total": number(body.get("total"), "Gesamtbetrag", 0, 10000), "items": rows, "prices": bool(body.get("prices"))}
         if buy["kind"] == "vorrat":
-            stocked = [r for r in rows if r["a"] and r["n"] > 0]
-            if not stocked:
+            if not any(r["a"] and r["n"] > 0 for r in rows):
                 raise Problem("Für den Monatsvorrat fehlt mindestens ein Artikel mit Menge, damit die App ihn später abziehen kann.")
             buy["weeks"] = number(body.get("weeks") or 4, "Wochen", 1, 26, True)
-            buy["from"] = self.start_week(today)
-            for row in stocked:
-                self.data["stock"].append({"a": row["a"], "n": row["n"], "from": buy["from"], "buy": bid})
+            buy["from"] = old["from"] if old and old["kind"] == "vorrat" else self.start_week(today)
         else:
             self.plan(body.get("week"))
             buy["week"] = str(body["week"])
-        self.data["buys"] = [*self.data["buys"], buy][-MAX_BUYS:]
-        if body.get("prices"):
-            self.learn_prices(buy)
-        return self.state()
+        self.restock(old, buy)
+        if old:
+            self.data["buys"] = [buy if b is old else b for b in self.data["buys"]]
+        else:
+            self.data["buys"] = [*self.data["buys"], buy][-MAX_BUYS:]
+        if old and old.get("prices", True):
+            self.learn_prices(old, forget=True)
+        if buy["prices"]:
+            self.learn_prices(buy, late=bool(old))
+        # Die App fragt nach einem neuen Wocheneinkauf, ob er damit erledigt ist.
+        plan = self.data["plans"].get(buy.get("week"))
+        ask = not old and plan and not plan.get("done") and buy["week"] >= planner.monday_of(today).isoformat()
+        return {**self.state(), "ask_done": buy["week"] if ask else ""}
 
-    def learn_prices(self, buy):
-        """Preise aus einem Einkauf übernehmen, im Großmarkt als Großpackung, sonst als Preis des Markts."""
-        shop, today = buy["shop"].strip().lower(), dt.date.today()
+    def restock(self, old, new):
+        """Den Vorrat an einen neuen oder geänderten Einkauf anpassen. Schon Verbrauchtes bleibt abgezogen.
+
+        short merkt sich, was laut Einkauf fehlt, weil schon mehr verbraucht ist. So stimmt der Rest auch,
+        wenn eine vertippte Menge später wieder berichtigt wird."""
+        def amounts(buy):
+            out = {}
+            for row in buy["items"] if buy and buy["kind"] == "vorrat" else []:
+                if row["a"] and row["n"] > 0:
+                    out[row["a"]] = out.get(row["a"], 0) + row["n"]
+            return out
+
+        before, after, stock, short = amounts(old), amounts(new), self.data["stock"], dict((old or {}).get("short") or {})
+        for aid in {**before, **after}:
+            lot = next((x for x in stock if x["a"] == aid and x.get("buy") == new["id"]), None)
+            left = (lot["n"] if lot else 0) + after.get(aid, 0) - before.get(aid, 0) - short.pop(aid, 0)
+            if left < -1e-6:
+                short[aid] = -left
+            if lot:
+                lot["n"] = left
+            elif left > 0:
+                stock.append({"a": aid, "n": left, "from": new["from"], "buy": new["id"]})
+        if short:
+            new["short"] = short
+        self.data["stock"] = [x for x in stock if x["n"] > 1e-6]
+
+    def learn_prices(self, buy, late=False, forget=False):
+        """Preise aus einem Einkauf übernehmen, im Großmarkt als Großpackung, sonst als Preis des Markts.
+
+        late: Neuere oder gleich alte Preise bleiben stehen. forget: Die Preise dieses Einkaufs wieder streichen."""
+        shop = buy["shop"].strip().lower()
         bulk = shop == self.data["settings"]["bulk"]["name"].strip().lower()
         market = next((m for m, label in preise.MARKETS.items() if shop in (label.lower(), m)), None)
         for row in buy["items"]:
-            if not row["a"] or row["n"] <= 0 or row["price"] <= 0:
+            article = self.data["articles"].get(row["a"])
+            if not article or row["n"] <= 0 or row["price"] <= 0:
                 continue
-            article = self.data["articles"][row["a"]]
             offer = {"price": round(row["price"] / row["count"], 2), "pack": round(row["n"] / row["count"], 3), "date": buy["date"]}
             if offer["price"] < 0.01 or offer["pack"] < 0.01:
                 continue
             ratio = preise.unit_price(offer) / (article["guide"] or preise.unit_price(offer))
             if not 1 / preise.PLAUSIBLE / 2 <= ratio <= preise.PLAUSIBLE * 2:
                 continue  # wahrscheinlich eine falsch gelesene Menge
-            if bulk:
+            known = article.get("bulk") if bulk else article["quotes"].get(market)
+            if forget:
+                if known and all(known[k] == v for k, v in offer.items()):
+                    if bulk:
+                        del article["bulk"]
+                    elif known["source"] == "hand":
+                        del article["quotes"][market]
+            elif known and (known["date"] > buy["date"] or late and known["date"] == buy["date"]):
+                continue
+            elif bulk:
                 article["bulk"] = offer
             elif market:
-                old = article["quotes"].get(market)
-                if not old or old["date"] <= buy["date"]:
-                    article["quotes"][market] = {**offer, "name": "", "source": "hand"}
+                article["quotes"][market] = {**offer, "name": "", "source": "hand"}
         self.reprice()
 
     def do_buy_delete(self, body):

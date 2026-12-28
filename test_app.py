@@ -356,6 +356,45 @@ class T(unittest.TestCase):
             self.app.act("buy/delete", {"id": "abc123"}); self.assertEqual((self.d["stock"], self.d["buys"], took(weeks[2])), ([], [], 0))
         self.assertEqual(self.d["articles"]["haferflocken"]["bulk"]["pack"], 5000)
 
+    def test_change_a_saved_buy(self):
+        weeks = ["2027-01-04", "2027-01-11"]; a = self.d["articles"]; row = lambda aid, price, n, count=1: {"a": aid, "price": price, "n": n, "count": count}; stock = lambda: {x["a"]: round(x["n"]) for x in self.d["stock"]}
+        self.d["base"] = {"main": [{"a": "haferflocken", "n": 1500}], "mid": []}
+        with self.on("2027-01-04"):
+            for w in weeks: self.app.create(w); self.d["plans"][w]["days"] = [""] * 7
+            self.buy(items=[row("haferflocken", 9, 5000), row("reis", 9, 5000)]); self.buy(id="zweiter1", kind="woche", week=weeks[0], shop="Lidl", total=50, items=[row("butter", 2.2, 250)])
+        with self.on("2027-01-12"):
+            self.app.settle(app.dt.date.today()); self.assertEqual(stock(), {"haferflocken": 3500, "reis": 5000}); change = lambda **x: self.buy(edit=True, **x)
+            change(total=90, weeks=2, items=[row("haferflocken", 10, 6000), row("reis", 9, 2000), row("nudeln", 5, 3000)]); self.assertEqual(stock(), {"haferflocken": 4500, "reis": 2000, "nudeln": 3000})
+            self.assertEqual((len(self.d["buys"]), self.d["buys"][0]["from"], self.app.view(weeks[1])["shopping"]["shares"][0]["price"]), (2, weeks[0], 45)); self.assertEqual(a["haferflocken"]["bulk"]["pack"], 6000)
+            change(items=[row("haferflocken", 10, 1000)]); self.assertEqual((stock(), "bulk" in a["reis"]), ({}, False))  # weniger, als schon verbraucht ist
+            change(kind="woche", week=weeks[1]); self.assertEqual((stock(), self.app.view(weeks[1])["paid"], self.app.view(weeks[1])["shopping"]["shares"]), ({}, 80, []))
+            self.assertIn("lidl", a["butter"]["quotes"]); change(id="zweiter1", kind="woche", week=weeks[0], shop="Penny", items=[row("butter", 2.3, 250)], date="2027-01-04"); self.assertEqual((a["butter"]["quotes"].get("lidl", {}).get("source"), a["butter"]["quotes"]["penny"]["price"]), (None, 2.3))
+            before = json.dumps(self.d)
+            for bad in ({"id": "gibtsnicht"}, {"total": "x"}, {"items": []}):
+                with self.assertRaises(app.Problem): change(**bad)
+            self.assertEqual(json.dumps(self.d), before)
+
+    def test_mistyped_amount_can_be_corrected(self):
+        weeks = ["2027-01-04", "2027-01-11"]; self.d["base"] = {"main": [{"a": "haferflocken", "n": 1500}], "mid": []}
+        left = lambda: [round(x["n"]) for x in self.d["stock"]]; n = lambda x, **more: self.buy(edit=True, items=[{"a": "haferflocken", "price": 9, "n": x}], **more)
+        with self.on(weeks[0]):
+            for w in weeks: self.app.create(w); self.d["plans"][w]["days"] = [""] * 7
+            self.buy()
+        with self.on("2027-01-12"):
+            self.app.settle(app.dt.date.today()); self.assertEqual(left(), [3500])
+            n(500); n(500); n(1000); self.assertEqual(left(), []); n(5000); self.assertEqual((left(), "short" in self.d["buys"][0]), ([3500], False))
+            n(5000, kind="woche", week=weeks[1]); self.assertEqual(left(), []); n(5000); self.assertEqual(left(), [3500])
+            self.assertIn("bulk", self.d["articles"]["haferflocken"]); n(5000, prices=False); self.assertNotIn("bulk", self.d["articles"]["haferflocken"])
+
+    def test_newer_prices_survive_a_late_change(self):
+        with self.on("2027-01-05"):
+            self.buy(); self.app.act("bulk/price", {"id": "haferflocken", "price": 11, "pack": 5000}); self.buy(edit=True, items=[{"a": "haferflocken", "price": 8, "n": 5000}]); self.assertEqual(self.d["articles"]["haferflocken"]["bulk"]["price"], 11)
+
+    def test_question_after_a_weekly_buy(self):
+        with self.on("2027-01-05"):
+            wk = "2027-01-04"; ask = lambda **x: self.buy(**{"kind": "woche", "week": wk, **x})["ask_done"]; self.assertEqual(ask(id="ohneplan"), ""); self.app.create(wk); self.assertEqual(ask(id="erster12"), wk); self.assertEqual(ask(id="erster12", edit=True), "")
+            self.assertEqual(self.buy(id="vorrat12")["ask_done"], ""); self.app.create("2026-12-28"); self.assertEqual(ask(id="alt12345", week="2026-12-28"), ""); self.app.act("plan/done", {"week": wk, "on": True}); self.assertEqual(ask(id="zweiter1"), "")
+
     def test_stock_starts_next_week_when_already_bought(self):
         with self.on("2027-01-05"):
             self.app.create("2027-01-04"); self.app.act("plan/done", {"week": "2027-01-04", "on": True}); before = self.app.view("2027-01-04")["shopping"]

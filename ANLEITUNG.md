@@ -51,7 +51,8 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 ## Großmarkt, Einkäufe und Kassenbon
 
 - **Mehr, Großmarkt und Monatsvorrat:** Schalte den Vergleich ein und trage Preise von Großpackungen ein. Preise ohne Mehrwertsteuer rechnet die App um. Sie zeigt dann, welche Packungen sich für euren Monatsbedarf lohnen und welche zu groß sind.
-- **Einkauf eintragen:** Der Knopf steht unten auf der Einkaufsliste. Bei „Eine Woche“ zählt der Betrag für diese Woche. Bei „Monatsvorrat“ merkt sich die App die Artikel mit Menge, zieht sie von den nächsten Einkaufslisten ab und verteilt die Kosten auf mehrere Wochen. Los geht es mit der laufenden Woche. Ist sie schon eingekauft oder ist es Freitag oder später, zählt der Vorrat ab der nächsten. Wochen mit „Einkauf erledigt“ überspringt die App.
+- **Einkauf eintragen:** Der Knopf steht unten auf der Einkaufsliste. Bei „Eine Woche“ zählt der Betrag für diese Woche. Bei „Monatsvorrat“ merkt sich die App die Artikel mit Menge, zieht sie von den nächsten Einkaufslisten ab und verteilt die Kosten auf mehrere Wochen. Los geht es mit der laufenden Woche. Ist sie schon eingekauft oder ist es Freitag oder später, zählt der Vorrat ab der nächsten. Wochen mit „Einkauf erledigt“ überspringt die App. Nach einem Einkauf für eine Woche fragt sie, ob damit alles erledigt ist.
+- **Einkauf ändern:** Unter „Mehr“, „Einkäufe und Kassenbons“ tippst du auf einen Einkauf und dann auf „Ändern“. Der Monatsvorrat passt sich an, schon Verbrauchtes bleibt abgezogen.
 - **Kassenbon fotografieren:** Claude liest Geschäft, Artikel und Preise aus. Du siehst alles vor dem Speichern und kannst es ändern. Fotografiere einen langen Bon in bis zu vier Abschnitten. Dafür braucht die App den KI-Zugang.
 
 ## Reiter „Auswertung“ und KI-Zugang

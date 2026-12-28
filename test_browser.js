@@ -156,7 +156,8 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
     await page.locator("[data-do=shop-done]").click(); await page.waitForSelector("[data-do=shop-done].main"); assert.equal((await seen()).plan.done, "");
 
     // Einkauf von Hand
-    await page.locator("main [data-do=buy]").click(); await page.fill("[data-b=shop]", "Lidl"); await page.fill("[data-b=total]", "87,40"); await fits("Einkauf"); await page.locator("[data-form=buy] .btn.main").click(); await closed();
+    await page.locator("main [data-do=buy]").click(); await page.fill("[data-b=shop]", "Lidl"); await page.fill("[data-b=total]", "87,40"); await fits("Einkauf"); await page.locator("[data-form=buy] .btn.main").click(); await page.waitForSelector("text=Habt ihr damit alles?"); await fits("Frage"); await shot("frage"); await page.click("[data-do=buy-done]"); await closed(); assert.ok((await seen()).plan.done);
+    await page.waitForSelector("text=Der Einkauf ist erledigt"); await page.locator("[data-do=shop-done]").click(); await page.waitForSelector("[data-do=shop-done].main");
     await page.waitForFunction(() => /Laut Kassenbon bezahlt: 87,40/.test(document.querySelector("main").innerText));
 
     // KI-Zugang, Guthaben, Kassenbon mit Kontrolle, Monatsvorrat
@@ -173,7 +174,9 @@ const post = (p, b) => fetch(`${URL_}/api/${p}`, { method: "POST", headers: { "X
     await page.click("[data-tab=mehr]"); await page.click("[data-do=bulk]"); await page.locator("[name=on]").check(); await page.locator("[data-form=bulk] .btn.main").click(); await page.waitForSelector("text=Vergleich pro Monat"); clean(await dialog.innerText()); await fits("Großmarkt"); await page.setViewportSize({ width: 390, height: 1100 }); await shot("grossmarkt"); await page.setViewportSize({ width: 390, height: 700 });
     await page.locator("dialog [data-do=bulk-price]").first().click(); await fits("Großmarktpreis"); await page.fill("[name=price]", "7"); await page.selectOption("[name=tax]", "7"); await page.locator("[data-form=bulkPrice] .btn.main").click(); await page.waitForSelector("text=Vergleich pro Monat");
     await page.locator("dialog [data-do=stock]").first().click(); await page.fill("[name=n]", "4000"); await page.locator("[data-form=stock] .btn.main").click(); await page.waitForSelector("text=Vergleich pro Monat"); await page.click("[data-do=close]");
-    await page.click("[data-do=buys]"); await page.locator("dialog [data-do=buy-show]").first().click(); clean(await dialog.innerText().then((t) => t.replace("<b>", ""))); await fits("Einkauf ansehen"); await page.click("[data-do=close]");
+    await page.click("[data-do=buys]"); await page.locator("dialog [data-do=buy-show]").first().click(); clean(await dialog.innerText().then((t) => t.replace("<b>", ""))); await fits("Einkauf ansehen"); await shot("einkauf-ansehen");
+    await page.click("[data-do=buy-edit]"); await page.waitForSelector("text=Einkauf ändern"); const sum = await page.inputValue("[data-b=total]"); await page.fill("[data-b=total]", "91,30"); await fits("Einkauf ändern"); await shot("einkauf-aendern"); await page.locator("[data-form=buy] .btn.main").click(); await page.waitForSelector("dialog [data-do=buy-edit]"); assert.match(await dialog.innerText(), /91,30/); assert.notEqual(sum, "91,30"); assert.match(await page.locator("#toast").innerText(), /Änderung ist gespeichert/);
+    assert.equal((await (await fetch(`${URL_}/api/state`)).json()).buys.length, 2); await page.click("[data-do=close]");
 
     // Auswertung: bewerten, auswerten lassen, Vorschlag annehmen und ablehnen
     await page.click("[data-tab=auswertung]"); while (await page.locator("main .rate").count() && (await page.locator("main .taste").count()) && (await (await fetch(`${URL_}/api/state`)).json().then((s) => Object.keys(s.ratings).length)) < 2) { const n = await page.locator("main .rate").count(); await page.locator("main .rate [data-v=gut]").first().click(); await page.waitForFunction((n) => document.querySelectorAll("main .rate").length < n, n); }
