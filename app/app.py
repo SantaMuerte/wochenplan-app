@@ -28,7 +28,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 STATIC = Path(__file__).parent / "static"
 VERSION = (Path(__file__).parent / "VERSION").read_text("utf-8").strip()
 KINDS = ("veg", "fleisch", "fisch", "suess")
-DATA_VERSION = 7
+DATA_VERSION = 8
 AVOID = ("laktose", "milcheiweiss")
 MILK = ("", "pruefen", "laktosefrei", "kuh")
 CHECK_DAYS = 7  # so oft werden die Preise abgerufen
@@ -42,7 +42,7 @@ BACKUP_DAYS, BACKUP_WEEKS, BACKUP_OTHERS = 14, 8, 5
 MAX_UPLOAD = 10_000_000
 RATINGS = ("gut", "ok", "schlecht")
 MIN_RATINGS = 3  # vorher hat eine Monatsauswertung nichts, woraus sie lernen kann
-MAX_IMAGES, MAX_CALLS, MAX_BUYS = 4, 500, 2000
+MAX_IMAGES, MAX_CALLS, MAX_BUYS, MAX_NAMES = 4, 500, 2000, 400
 MAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 
 
@@ -74,6 +74,48 @@ def new_in_7():
     """Felder, die mit Datenversion 7 dazukamen."""
     return {"ratings": {}, "stock": [], "buys": [], "insights": {"reports": [], "proposals": [], "rejected": []},
             "ai": {"calls": [], "spent": 0, "topups": []}}
+
+
+def shop_key(data, shop):
+    """Geschäft ohne Zusätze wie „City“ oder „Cash & Carry“, damit Gelerntes dazu passt."""
+    text = shop.strip().lower()
+    for label in [*preise.MARKETS.values(), data["settings"]["bulk"]["name"]]:
+        first = (label.lower().split() or [""])[0]
+        if first and re.search(rf"\b{re.escape(first)}\b", text):
+            return first
+    return text
+
+
+def name_key(text):
+    """Text auf dem Bon ohne Satzzeichen, damit kleine Unterschiede beim Lesen nicht stören."""
+    return " ".join(re.sub(r"[\W_]+", " ", text.upper()).split())
+
+
+def learn_names(data, buy, declined=(), old=None):
+    """Merken, welcher Artikel hinter einem Text auf dem Bon steckt, für jedes Geschäft einzeln.
+
+    declined: Texte, bei denen bewusst kein Artikel stehen soll. old: der Einkauf vor einer Änderung. Was darin
+    gleich geblieben ist, wird nicht noch einmal gelernt, sonst käme ein später berichtigtes Kürzel zurück."""
+    def same(row):
+        return tuple(row[k] for k in ("name", "a", "count", "n"))
+
+    shop = shop_key(data, buy["shop"])
+    known = data["names"].setdefault(shop, {})
+    seen = {same(row) for row in old["items"]} if old and shop_key(data, old["shop"]) == shop else set()
+    for row in buy["items"]:
+        if same(row) in seen and name_key(row["name"]) not in declined:
+            continue
+        key, article = name_key(row["name"]), data["articles"].get(row["a"])
+        if not key or article and key == name_key(article["name"]):  # von Hand eingetragen
+            continue
+        if article or key in declined:
+            known[key] = {"a": row["a"], "text": row["name"], "n": round(row["n"] / row["count"], 3), "date": buy["date"]}
+        elif known.get(key, {}).get("a"):
+            del known[key]
+    newest = sorted(known, key=lambda k: known[k]["date"], reverse=True)[:MAX_NAMES]
+    data["names"][shop] = {k: known[k] for k in newest}
+    if not newest:
+        del data["names"][shop]
 
 
 class Store:
@@ -115,7 +157,7 @@ class Store:
         return {"settings": default_settings(), "articles": seed.articles(), "recipes": seed.recipes(),
                 "base": seed.base(), "fixed": seed.fixed(), "version": DATA_VERSION, "dislikes": [], "members": default_members(),
                 "standard": everyone_home(), "presence": {}, "plans": {}, "auto_state": {},
-                "avoid": [], "avoid_known": False, "price_state": {}, **new_in_7()}
+                "avoid": [], "avoid_known": False, "price_state": {}, "names": {}, **new_in_7()}
 
     def _upgrade(self):
         if self.data.get("version", 1) < 2:
@@ -145,6 +187,8 @@ class Store:
             self.data["version"] = 6
         if self.data["version"] < 7:
             self._to_version_7()
+        if self.data["version"] < 8:
+            self._to_version_8()
         self._upgrade_ticks()
 
     def _to_version_7(self):
@@ -169,6 +213,18 @@ class Store:
             if not recipe["active"]:  # bisher „Schmeckt uns nicht“
                 data["ratings"].setdefault(rid, {"v": "schlecht", "date": dt.date.today().isoformat()})
         data["version"] = 7
+
+    def _to_version_8(self):
+        """Weitere Beilagen und Gerichte ergänzen und aus gespeicherten Kassenbons die Kürzel lernen."""
+        data, fresh, recipes = self.data, seed.articles(), seed.recipes()
+        for aid in seed.V8_ARTICLES:
+            data["articles"].setdefault(aid, fresh[aid])
+        for rid in seed.V8_RECIPES:
+            data["recipes"].setdefault(rid, recipes[rid])
+        data.setdefault("names", {})
+        for buy in data["buys"]:
+            learn_names(data, buy)
+        data["version"] = 8
 
     def _update_recipes(self, known):
         """Mitgelieferte Rezepte erneuern, aber nur, wenn sie noch unverändert sind (Prüfsumme in known)."""
@@ -404,23 +460,15 @@ class App:
                 return old
             data = planner.at(self.data, week)
             here = planner.eaters(data, week)["warm_people"]
-            plan = {"days": planner.pick_days(data, week, self.reserve(old)), "got": old["got"] if old else {},
+            # Vergangene Tage bleiben, wie sie waren. Der Rest der Woche richtet sich nach ihnen.
+            past = min(7, max(0, (dt.date.today() - dt.date.fromisoformat(week)).days)) if old else 0
+            plan = {"days": planner.pick_days(data, week, self.reserve(old), old["days"][:past] if old else []), "got": old["got"] if old else {},
                     "skipped": [d for d in range(7) if not here[d]],
                     "extras": old["extras"] if old else []}
             plan.update({k: old[k] for k in ("warm", "supper_from", "suppers", "done", "missed", "settled", "used") if old and k in old})
-            past = min(7, (dt.date.today() - dt.date.fromisoformat(week)).days)
-            if old and past > 0:  # Vergangene Tage bleiben, wie sie waren.
-                plan["days"][:past] = old["days"][:past]
-                self.fill_doubles(data, week, plan, past)
             self.data["plans"][week] = plan
             self.store.save()
             return plan
-
-    def fill_doubles(self, data, week, plan, past):
-        """Steht ein neu gewähltes Gericht schon an einem vergangenen Tag, kommt ein anderes."""
-        for index in range(past, 7):
-            if plan["days"][index] and plan["days"][index] in plan["days"][:past]:
-                plan["days"][index] = planner.swap_day(data, week, plan["days"], index, self.reserve(plan))
 
     def view(self, week):
         plan, data = self.plan(week), planner.at(self.data, week)
@@ -459,6 +507,7 @@ class App:
                 "supper": round(planner.supper_mean(self.data, today.month) * 7 * self.home(), 2),
                 "stock": self.stock_rows(today), "bulk_rows": planner.compare_bulk(self.data, today) if settings["bulk"]["on"] else [],
                 "buys": sorted(reversed(self.data["buys"]), key=lambda b: b["date"], reverse=True)[:60], "months": self.months(today),
+                "names": self.names(),
                 "insights": {**self.data["insights"], "proposals": [
                     {**p, "nutrition": planner.nutrition(self.data, p["recipe"])} for p in self.data["insights"]["proposals"]]},
                 "ai": self.ai_state(today), "ai_models": ki.MODELS,
@@ -467,6 +516,31 @@ class App:
                 "auto_state": self.data["auto_state"],
                 "backups": [{"name": n, "kind": BACKUP_KINDS[BACKUP_RE.fullmatch(n)[3]],
                              "at": f"{n[:10]}T{n[11:13]}:{n[13:15]}"} for n in self.store.backup_names()]}
+
+    def names(self):
+        """Gelernte Kürzel für die Oberfläche: [{shop, key, text, a}]."""
+        labels = {shop_key(self.data, x): x for x in [*preise.MARKETS.values(), self.data["settings"]["bulk"]["name"]]}
+        return [{"shop": shop, "label": labels.get(shop, shop.title()), "key": key, "text": x["text"], "a": x["a"]}
+                for shop, known in sorted(self.data["names"].items()) for key, x in sorted(known.items())]
+
+    def do_names_delete(self, body):
+        """Ein gelerntes Kürzel vergessen."""
+        shop, key = str(body.get("shop")), str(body.get("key"))
+        self.data["names"].get(shop, {}).pop(key, None)
+        if not self.data["names"].get(shop):
+            self.data["names"].pop(shop, None)
+        return self.state()
+
+    def forget_article(self, aid, unit_only=False):
+        """Gelernte Kürzel eines gelöschten Artikels streichen, bei neuer Einheit nur die Menge."""
+        for shop, known in list(self.data["names"].items()):
+            for key in [k for k, x in known.items() if x["a"] == aid]:
+                if unit_only:
+                    known[key]["n"] = 0
+                else:
+                    del known[key]
+            if not known:
+                del self.data["names"][shop]
 
     def home(self):
         """Portionen, wenn alle da sind, gemessen an denen, für die alle Mengen gelten."""
@@ -610,7 +684,7 @@ class App:
             store.data = new
             store._upgrade()
             fill(new, {"dislikes": [], "fixed": seed.fixed(), "standard": everyone_home(), "presence": {}, "avoid": [],
-                       "avoid_known": False, "price_state": {}, **new_in_7(), "settings": default_settings()})
+                       "avoid_known": False, "price_state": {}, "names": {}, **new_in_7(), "settings": default_settings()})
             # Das gespeicherte Passwort gehört zum jetzigen Mailkonto, deshalb bleibt es dabei.
             if store.password():
                 new["settings"]["mail"] = copy.deepcopy(old["settings"]["mail"])
@@ -643,6 +717,9 @@ class App:
             for state_key in ("tried", "last"):
                 if new["price_state"].get(state_key):
                     dt.datetime.fromisoformat(new["price_state"][state_key])
+            for shop in new["names"].values():
+                for name in shop.values():
+                    name["a"] + name["text"] + name["date"], name["n"] + 0
             for week in new["plans"]:
                 json.dumps(self.view(week))
                 mailer.plan_mail(new, week)
@@ -1087,6 +1164,7 @@ class App:
             "nutri": self.nutri(body.get("nutri"), body["unit"]), **({"bulk": old["bulk"]} if kept and old.get("bulk") else {})}
         if not kept:
             self.data["stock"] = [lot for lot in self.data["stock"] if lot["a"] != aid]
+            self.forget_article(aid, unit_only=True)
         if not kept:
             for other in self.data["articles"].values():
                 for key in ("swap", "swap_lf"):
@@ -1114,6 +1192,7 @@ class App:
         for part in self.data["base"].values():
             part[:] = [i for i in part if i["a"] != aid]
         self.data["articles"].pop(aid, None)
+        self.forget_article(aid)
         self.data["dislikes"] = [a for a in self.data["dislikes"] if a != aid]
         self.data["stock"] = [lot for lot in self.data["stock"] if lot["a"] != aid]
         return self.state()
@@ -1185,17 +1264,23 @@ class App:
         day = self.a_date(body.get("date"), "Datum")
         if not today - dt.timedelta(days=366) <= day <= today + dt.timedelta(days=1) and not (old and old["date"] == day.isoformat()):
             raise Problem("Das Datum liegt zu weit weg.")
-        rows = []
+        rows, fresh, declined = [], {}, set()
         for raw in (body.get("items") or [])[:200]:
             aid = str(raw.get("a") or "")
-            if aid and aid not in self.data["articles"]:
+            if not aid and isinstance(raw.get("new"), dict):
+                aid = self.new_article(raw, fresh)
+            if aid and aid not in self.data["articles"] and aid not in fresh:
                 raise Problem("Einen Artikel gibt es nicht mehr. Bitte neu auswählen.")
-            name = words(raw.get("name"), "Der Artikel", needed=False) or (self.data["articles"][aid]["name"] if aid else "")
+            name = words(raw.get("name"), "Der Artikel", needed=False) or ((fresh.get(aid) or self.data["articles"][aid])["name"] if aid else "")
             if not name:
                 continue
+            if raw.get("skip") and not aid:
+                declined.add(name_key(name))
+            count, n = number(raw.get("count") or 1, f"Packungen für {name}", 0.01, 1000), raw.get("n") or 0
+            if not raw.get("a") and aid and not n:  # neuer Artikel: Die Packung steht bei ihm
+                n = round(count * (fresh.get(aid) or self.data["articles"][aid])["pack"], 3)
             rows.append({"a": aid, "name": name, "price": number(raw.get("price") or 0, f"Preis für {name}", -1000, 5000),
-                         "count": number(raw.get("count") or 1, f"Packungen für {name}", 0.01, 1000),
-                         "n": number(raw.get("n") or 0, f"Menge für {name}", 0, 1e6) if aid else 0})
+                         "count": count, "n": number(n, f"Menge für {name}", 0, 1e6) if aid else 0})
         buy = {"id": bid, "date": day.isoformat(), "shop": words(body.get("shop"), "Das Geschäft", 40), "kind": body["kind"],
                "total": number(body.get("total"), "Gesamtbetrag", 0, 10000), "items": rows, "prices": bool(body.get("prices"))}
         if buy["kind"] == "vorrat":
@@ -1206,7 +1291,9 @@ class App:
         else:
             self.plan(body.get("week"))
             buy["week"] = str(body["week"])
+        self.data["articles"].update(fresh)
         self.restock(old, buy)
+        learn_names(self.data, buy, declined, old)
         if old:
             self.data["buys"] = [buy if b is old else b for b in self.data["buys"]]
         else:
@@ -1219,6 +1306,25 @@ class App:
         plan = self.data["plans"].get(buy.get("week"))
         ask = not old and plan and not plan.get("done") and buy["week"] >= planner.monday_of(today).isoformat()
         return {**self.state(), "ask_done": buy["week"] if ask else ""}
+
+    def new_article(self, raw, fresh):
+        """Einen Artikel vom Bon neu anlegen, sobald der Einkauf gespeichert wird. Gleiche Namen gibt es nur einmal."""
+        new = raw["new"]
+        name, unit, cat = words(new.get("name"), "Der Name des neuen Artikels", 60), new.get("unit"), new.get("cat")
+        if unit not in ("g", "ml", "Stk") or cat not in seed.CATEGORIES:
+            raise Problem(f"Bitte Einheit und Abteilung für {name} auswählen.")
+        same = next((a for a in [*self.data["articles"].values(), *fresh.values()] if a["name"].lower() == name.lower()), None)
+        if same:
+            return same["id"]
+        pack = number(new.get("pack"), f"Packung für {name}", 0.01, 100000)
+        count = number(raw.get("count") or 1, f"Packungen für {name}", 0.01, 1000)
+        price = max(0, number(raw.get("price") or 0, f"Preis für {name}", -1000, 5000)) / count
+        amount = number(raw.get("n") or 0, f"Menge für {name}", 0, 1e6) / count or pack
+        aid = "a" + uuid.uuid4().hex[:8]
+        fresh[aid] = {"id": aid, "name": name, "unit": unit, "pack": pack, "price": round(price / amount * pack, 2), "cat": cat,
+                      "stock": False, "staple": False, "nutri": None, "auto": True, "quotes": {}, "guide": price / amount,
+                      "milk": "" if cat == seed.CATEGORIES[0] else "pruefen", "swap": None, "swap_lf": None}
+        return aid
 
     def restock(self, old, new):
         """Den Vorrat an einen neuen oder geänderten Einkauf anpassen. Schon Verbrauchtes bleibt abgezogen.
@@ -1399,18 +1505,33 @@ class App:
             raise Problem("Bitte zuerst ein Foto auswählen.")
         with self.store.lock:
             articles = [{k: a[k] for k in ("id", "name", "unit", "pack")} for a in self.data["articles"].values()]
-        answer = self.ask_ai("Kassenbon", lambda key, model: ki.read_receipt(key, model, images, articles))
+            learned = [(x["label"], x["text"], x["a"]) for x in self.names()]
+        answer = self.ask_ai("Kassenbon", lambda key, model: ki.read_receipt(key, model, images, articles, learned))
         if not answer.get("readable") or not answer.get("items"):
             raise Problem("Auf dem Foto war kein Kassenbon zu erkennen. Fotografiere ihn flach, hell und von oben, "
                           "einen langen Bon in mehreren Abschnitten.")
         known, rows = {a["id"]: a for a in articles}, []
+        with self.store.lock:
+            shop = copy.deepcopy(self.data["names"].get(shop_key(self.data, answer["shop"]), {}))
+            cats = {aid: a["cat"] for aid, a in self.data["articles"].items()}
+        by_name = {a["name"].lower(): a["id"] for a in articles}
         for item in answer["items"][:200]:
-            aid = item["article"] if item["article"] in known else ""
-            count = item["count"] if 0 < item["count"] <= 1000 else 1
+            # Was jemand für dieses Geschäft schon bestätigt hat, geht der KI vor.
+            taught, name = shop.get(name_key(item["text"])), item["new_name"].strip()[:60]
+            aid = item["article"] if item["article"] in known else by_name.get(name.lower(), "")
+            if taught and (not taught["a"] or taught["a"] in known):
+                aid, name = taught["a"], ""
+            count, new = item["count"] if 0 < item["count"] <= 1000 else 1, None
+            if name and not aid and 0 < item["new_pack"] <= 100000:
+                new = {"name": name, "unit": item["new_unit"], "pack": item["new_pack"], "cat": item["new_category"]}
             # Steht keine Menge auf dem Bon, gilt die übliche Packung. Das Feld ist zur Kontrolle markiert.
-            n = item["amount"] if aid and item["amount"] > 0 else count * known[aid]["pack"] if aid else 0
+            # Eine früher bestätigte Packung gilt weiter, außer bei Obst und Gemüse, das jedes Mal anders wiegt.
+            usual = taught["n"] if taught and aid and taught["n"] > 0 else 0
+            same = aid and item["article"] == aid and item["amount"] > 0  # die Einheit der KI gilt nur für ihren Artikel
+            n = item["amount"] if same else count * (usual or known[aid]["pack"]) if aid else count * new["pack"] if new else 0
+            sure = same or usual and cats.get(aid) != seed.CATEGORIES[0]
             rows.append({"a": aid, "name": item["text"].strip()[:120] or "Unbekannt", "price": round(item["price"], 2), "count": count,
-                         "n": round(n, 3), "guess": bool(aid) and not item["amount"] > 0})
+                         "n": round(n, 3), "guess": bool(aid or new) and not sure, "new": new})
         try:
             day = dt.date.fromisoformat(answer["date"])
             day = day if dt.date.today() - dt.timedelta(days=366) <= day <= dt.date.today() else dt.date.today()

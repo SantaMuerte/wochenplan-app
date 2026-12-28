@@ -25,7 +25,7 @@ function amount(n, unit) {
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* Speicher voll oder gesperrt */ } };
 // Nach einem Update kann der gespeicherte Stand noch aus einer älteren Version stammen: fehlende Felder ergänzen.
-const complete = (s) => s && { fixed: [], nutrition: {}, portions: {}, dislikes: [], auto_state: {}, avoid: [], avoided: [], markets: {}, price_state: {}, backups: [], ratings: {}, eaten: {}, stock: [], buys: [], months: [], bulk_rows: [], ...s,
+const complete = (s) => s && { fixed: [], nutrition: {}, portions: {}, dislikes: [], auto_state: {}, avoid: [], avoided: [], markets: {}, price_state: {}, backups: [], ratings: {}, eaten: {}, stock: [], buys: [], months: [], bulk_rows: [], names: [], ...s,
   insights: { reports: [], proposals: [], ...s.insights }, ai: { spent: 0, month: 0, left: null, topups: [], calls: [], ...s.ai },
   settings: { ...s.settings, bulk: { on: false, name: "Selgros", ...s.settings?.bulk }, ai: { model: "", auto: true, ...s.settings?.ai } } };
 let state = complete(load("state", null)), views = load("views", {}), queue = load("queue", []), synced = load("synced", 0);
@@ -34,7 +34,7 @@ let tab = load("tab", "woche"), week = null, online = true, hideDone = load("hid
 class Offline extends Error {}
 class ServerError extends Error {}
 async function api(path, body) {
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), /^ai\//.test(path) ? 260000 : /^(mail|backup)\//.test(path) ? 60000 : 6000);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), /^ai\//.test(path) ? 260000 : /^(mail|backup|plan\/create|plan\/day|dislikes|rate|members|warm|presence)/.test(path) ? 60000 : 6000);
   let res;
   try {
     res = await fetch("/api/" + path, body === undefined ? { signal: stop.signal } : {
@@ -667,17 +667,30 @@ const actions = {
   buy: () => { newBuy(); drawBuy(); },
   "buy-row": () => { form.items.push({ a: "", name: "", price: "", count: 1, n: "" }); drawBuy(true); },
   "buy-row-del": (b) => { form.items.splice(b.closest("[data-i]").dataset.i, 1); drawBuy(true); },
+  hit: (b) => {
+    const row = form.items[b.closest("[data-i]").dataset.i], a = state.articles[b.dataset.id];
+    Object.assign(row, { a: a?.id || "", new: null, skip: !a, n: a ? Math.round(a.pack * (toNumber(row.count) || 1) * 1000) / 1000 : "", guess: false });
+    drawBuy(true);
+  },
+  "hit-new": (b) => { Object.assign(form.items[b.closest("[data-i]").dataset.i], { a: "", skip: false, new: { name: b.dataset.name, unit: "Stk", pack: 1, cat: state.categories[5] } }); drawBuy(true); },
+  "new-drop": (b) => { Object.assign(form.items[b.closest("[data-i]").dataset.i], { new: null, skip: true }); drawBuy(true); },
+  "shot-del": (b) => { form.shots.splice(b.dataset.i, 1); if (form.shots.length) drawShots(); else sheet.close(); },
+  "shots-send": () => readReceipt(form.shots.map((c) => c.toDataURL("image/jpeg", 0.85))),
+  names: () => open("Gelernte Kürzel", `<p class="soft">So heißen eure Artikel auf den Kassenbons. Beim nächsten Bon trägt die App sie von allein ein. Stimmt eines nicht, lösche es hier oder ordne es beim nächsten Bon anders zu.</p>
+    <div class="card">${state.names.map((x) => `<div class="line"><span>${esc(x.text)}<span class="soft">${esc(x.label)}: ${esc(state.articles[x.a]?.name || "kein Artikel")}</span></span><span><button class="btn bad" data-do="name-del" data-shop="${esc(x.shop)}" data-key="${esc(x.key)}" aria-label="${esc(x.text)} löschen">Löschen</button></span></div>`).join("") || `<p class="empty">&nbsp; Noch nichts gelernt.</p>`}</div>`),
+  "name-del": async (b) => { if (await saveState("names/delete", { shop: b.dataset.shop, key: b.dataset.key }, "Gelöscht.")) { const top = sheet.scrollTop; actions.names(); sheet.scrollTop = top; } },
   "receipt-again": () => readReceipt(form.images),
-  buys: () => open("Einkäufe und Kassenbons", `${buyButtons()}<div class="card">${state.buys.map((x) => `<button class="link" data-do="buy-show" data-id="${esc(x.id)}"><span>${esc(x.shop)}<span class="soft">${when(x.date)}, ${x.kind === "vorrat" ? `Monatsvorrat für ${x.weeks} Wochen` : "Wocheneinkauf"}</span></span><span>${euro(x.total)}</span></button>`).join("") || `<p class="empty">&nbsp; Noch kein Einkauf eingetragen.</p>`}</div>`),
+  buys: () => open("Einkäufe und Kassenbons", `${buyButtons()}<div class="card">${state.buys.map((x) => `<button class="link" data-do="buy-show" data-id="${esc(x.id)}"><span>${esc(x.shop)}<span class="soft">${when(x.date)}, ${x.kind === "vorrat" ? `Monatsvorrat für ${x.weeks} Wochen` : "Wocheneinkauf"}</span></span><span>${euro(x.total)}</span></button>`).join("") || `<p class="empty">&nbsp; Noch kein Einkauf eingetragen.</p>`}</div>
+    ${state.names.length ? `<button class="btn" data-do="names">Gelernte Kürzel (${state.names.length})</button>` : ""}`),
   "buy-show": (b) => {
     const x = state.buys.find((y) => y.id === b.dataset.id);
     open(`${x.shop}, ${when(x.date)}`, `<p><b>${euro(x.total)}</b>, ${x.kind === "vorrat" ? `verteilt auf ${x.weeks} Wochen ab ${short(dateOf(x.from))}` : `für die Woche ab ${short(dateOf(x.week))}`}</p>
-      ${x.items.length ? `<div class="card">${x.items.map((i) => `<div class="line"><span>${esc(i.name)}${i.a && state.articles[i.a] ? `<span class="soft">${esc(state.articles[i.a].name)}${i.n ? `, ${num(i.n)} ${unitName(state.articles[i.a])}` : ""}</span>` : ""}</span><span>${euro(i.price)}</span></div>`).join("")}</div>` : ""}
+      ${x.items.length ? `<div class="card">${x.items.map((i) => `<div class="line"><span>${esc(i.name)}${i.a && state.articles[i.a] ? `<span class="soft">${esc(state.articles[i.a].name)}${i.n ? `, ${amount(i.n, state.articles[i.a].unit)}` : ""}</span>` : ""}${each(i) ? `<span class="soft">${each(i)}</span>` : ""}</span><span>${euro(i.price)}</span></div>`).join("")}</div>` : ""}
       <div class="row"><button class="btn" data-do="buy-edit" data-id="${esc(x.id)}">Ändern</button><button class="btn bad" data-do="buy-del" data-id="${esc(x.id)}">Einkauf löschen</button></div>${x.kind === "vorrat" ? `<p class="soft">Was davon noch im Monatsvorrat ist, verschwindet mit.</p>` : ""}`);
   },
   "buy-edit": (b) => {
     const x = structuredClone(state.buys.find((y) => y.id === b.dataset.id));
-    for (const i of x.items) if (!state.articles[i.a]) i.a = "";
+    for (const i of x.items) { if (!state.articles[i.a]) i.a = ""; i.counted = i.count; }
     newBuy({ ...x, edit: true });
     drawBuy();
   },
@@ -710,7 +723,7 @@ const actions = {
     <label class="field"><span>Modell</span><select name="model">${options(state.ai_models || {}, s.model)}</select></label>
     <p class="soft">Haiku ist am günstigsten. Sonnet ist gründlicher und kostet etwa das Zwanzigfache. Beides sind meist nur Cent-Beträge.</p>
     <label class="check"><input type="checkbox" name="auto" ${s.auto ? "checked" : ""}> Jeden Monatsanfang automatisch auswerten</label>${save}</form>
-    <p class="soft">Der Schlüssel bleibt auf deinem Server und steht in keiner Sicherung. An Anthropic gehen nur das Foto des Bons mit allem, was darauf steht, die Artikelliste und zur Auswertung Gerichte, Bewertungen, Unverträglichkeiten und Abneigungen, aber keine Namen aus der App.</p>
+    <p class="soft">Der Schlüssel bleibt auf deinem Server und steht in keiner Sicherung. An Anthropic gehen nur das Foto des Bons mit allem, was darauf steht, die Artikelliste, gelernte Kürzel und zur Auswertung Gerichte, Bewertungen, Unverträglichkeiten und Abneigungen, aber keine Namen aus der App.</p>
     ${s.has_key ? `<div class="row"><button class="btn" data-do="credit">Guthaben und Kosten</button><button class="btn bad" data-do="ai-remove">Schlüssel löschen</button></div>` : ""}`); },
   "ai-remove": async (b) => { if (confirmTwice(b) && await saveState("ai/key", { ...state.settings.ai, remove: true }, "Der Schlüssel ist gelöscht.")) sheet.close(); },
   credit: () => { const ai = state.ai; open("Guthaben und Kosten", `${creditLine()}<div class="card"><div class="line sum"><span>Restguthaben, berechnet</span><span>${ai.left == null ? "unbekannt" : usd(Math.max(0, ai.left))}</span></div>
@@ -772,9 +785,37 @@ function newBuy(change = {}) {
   form = { id: newId(), shop: "", date: today(), kind: "woche", week: week || thisWeek(), weeks: 4, total: "", items: [], prices: true, ...change };
 }
 const isBulk = (shop) => shop.trim().toLowerCase() === state.settings.bulk.name.trim().toLowerCase();
+// Artikel per Wortsuche: Umlaute und Großschreibung sind egal, jedes Wort muss vorkommen.
+const fold = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
+function findArticles(text) {
+  const parts = fold(text).split(/\s+/).filter(Boolean);
+  if (!parts.length) return [];
+  const rank = (a) => { const at = fold(a.name).indexOf(parts[0]); return at && fold(a.name)[at - 1] !== " " ? 2 : at ? 1 : 0; };
+  return Object.values(state.articles).filter((a) => parts.every((p) => fold(a.name).includes(p))).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "de")).slice(0, 8);
+}
+const each = (r) => { const n = toNumber(r.count) || 1; return n === 1 ? "" : `${num(n)} × ${euro(toNumber(r.price) / n)}`; };
+const toNumber = (x) => parseFloat(String(x).replace(",", ".")) || 0;
+function buyRow(r, i) {
+  const a = state.articles[r.a], name = a?.name || "", fresh = !a && r.new;
+  return `<div class="buy" data-i="${i}">${r.name ? `<b>${esc(r.name)}</b> ` : ""}<span class="soft each">${each(r)}</span><div class="edit">
+    <input data-find value="${esc(name)}" placeholder="${fresh ? "Oder Artikel suchen" : "Artikel suchen"}" aria-label="Artikel suchen" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    <input data-bi="price" value="${esc(num(r.price))}" inputmode="decimal" placeholder="€" aria-label="Preis in Euro"><button type="button" data-do="buy-row-del" aria-label="Zeile löschen">✕</button>
+    <div class="hits" hidden></div>
+    ${fresh ? `<fieldset class="new"><legend>Wird als neuer Artikel angelegt</legend><input data-new="name" value="${esc(fresh.name)}" maxlength="60" aria-label="Name des neuen Artikels" required>
+      <span class="unit"><span class="soft">Packung</span><input data-new="pack" value="${esc(num(fresh.pack))}" inputmode="decimal" aria-label="Inhalt einer Packung" required><select data-new="unit" aria-label="Einheit">${options({ g: "g", ml: "ml", Stk: "Stück" }, fresh.unit)}</select></span>
+      <select data-new="cat" aria-label="Abteilung">${options(Object.fromEntries(state.categories.map((c) => [c, c])), fresh.cat)}</select><button type="button" class="btn" data-do="new-drop">Nicht anlegen</button></fieldset>` : ""}
+    <span class="unit soft">Anzahl <input class="count" data-bi="count" value="${esc(num(r.count || 1))}" inputmode="decimal" aria-label="Anzahl">${a ? ` Menge <input class="${r.guess ? "guess" : ""}" data-bi="n" value="${esc(num(r.n))}" inputmode="decimal" aria-label="Menge insgesamt"> ${unitName(a)}` : ""}</span></div></div>`;
+}
+function showHits(input) {
+  const box = $(".hits", input.closest(".buy")), row = form.items[input.closest("[data-i]").dataset.i], text = input.value.trim(), typed = text && text !== state.articles[row.a]?.name;
+  const hits = typed ? findArticles(text) : [], exact = hits.some((a) => fold(a.name) === fold(text));
+  box.innerHTML = hits.map((a) => `<button type="button" data-do="hit" data-id="${esc(a.id)}">${esc(a.name)}</button>`).join("")
+    + (typed && !exact ? `<button type="button" data-do="hit-new" data-name="${esc(text)}">„${esc(text)}“ neu anlegen</button>` : "")
+    + (row.a ? `<button type="button" data-do="hit" data-id="">Keinem Artikel zuordnen</button>` : "");
+  box.hidden = !box.innerHTML;
+}
 function drawBuy(stay) {
   const top = sheet.scrollTop, f = form, shops = [...new Set([...Object.values(state.markets), state.settings.bulk.name, ...state.buys.map((b) => b.shop)])];
-  const articles = { "": "Keinem Artikel zugeordnet", ...Object.fromEntries(Object.values(state.articles).sort((a, b) => a.name.localeCompare(b.name, "de")).map((a) => [" " + a.id, a.name])) };
   const weeks = [...new Set([iso(dateOf(thisWeek(), -7)), thisWeek(), nextWeek(), f.week])].sort();
   const sum = f.items.reduce((x, i) => x + (parseFloat(String(i.price).replace(",", ".")) || 0), 0), total = parseFloat(String(f.total).replace(",", ".")) || 0;
   open(f.scanned ? "Stimmt das so?" : f.edit ? "Einkauf ändern" : "Einkauf eintragen", `${f.scanned ? `<p>Claude hat den Bon gelesen. Schau kurz drüber, gespeichert wird erst mit „Speichern“.</p>${Math.abs(sum - total) >= 0.02 ? `<p class="net off">Die Posten ergeben zusammen ${euro(sum)}, auf dem Bon stehen ${euro(total)}. Da fehlt etwas oder ist falsch gelesen.</p>` : ""}` : ""}
@@ -786,9 +827,8 @@ function drawBuy(stay) {
       : `<label class="field"><span>Kosten auf so viele Wochen verteilen</span><input data-b="weeks" value="${esc(f.weeks)}" inputmode="numeric" required></label><p class="soft">Die Artikel mit Menge kommen in den Monatsvorrat. Die nächsten Einkaufslisten ziehen sie ab, bis sie aufgebraucht sind.${f.edit ? " Was schon verbraucht ist, bleibt abgezogen." : ""}</p>`}
     <h3>Artikel${f.kind === "woche" ? ", wenn du die Preise festhalten willst" : ""}</h3>
     ${f.items.some((i) => i.guess) ? `<p class="soft">Rot umrandete Mengen standen nicht auf dem Bon. Dort steht die übliche Packung, bitte prüfen.</p>` : ""}
-    ${f.items.map((r, i) => `<div class="buy" data-i="${i}">${r.name ? `<b>${esc(r.name)}</b>` : ""}<div class="edit"><select data-bi="a" aria-label="Artikel">${options(articles, r.a ? " " + r.a : "")}</select>
-      <input data-bi="price" value="${esc(num(r.price))}" inputmode="decimal" placeholder="€" aria-label="Preis in Euro"><button type="button" data-do="buy-row-del" aria-label="Zeile löschen">✕</button>
-      ${r.a && state.articles[r.a] ? `<span class="unit soft ${r.guess ? "guess" : ""}"><input data-bi="n" value="${esc(num(r.n))}" inputmode="decimal" aria-label="Menge insgesamt"> ${unitName(state.articles[r.a])} insgesamt</span>` : ""}</div></div>`).join("")}
+    ${f.scanned ? `<p class="soft">Tippe auf einen Artikel und gib ein Wort ein, um einen anderen zu suchen. Beim Speichern merkt sich die App die Kürzel für dieses Geschäft.</p>` : ""}
+    ${f.items.map(buyRow).join("")}
     <button type="button" class="btn" data-do="buy-row">Artikel hinzufügen</button>
     <label class="check"><input type="checkbox" data-b="prices" ${f.prices ? "checked" : ""}> <span>Preise übernehmen<span class="soft"><br>Als Preis dieses Markts oder als Großpackung bei ${esc(state.settings.bulk.name)}.</span></span></label>${save}</form>`);
   if (stay) sheet.scrollTop = top;
@@ -800,14 +840,32 @@ async function shrink(file) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
   canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.85);
+  image.close();
+  return canvas;
 }
 async function startReceipt(files) {
   if (!state.settings.ai.has_key) { actions.ai(); return toast("Zum Auslesen braucht die App erst einen KI-Zugang."); }
   if (files.length > 4) return toast("Höchstens vier Fotos pro Bon.");
-  let images;
-  try { images = await Promise.all(files.map(shrink)); } catch { return toast("Dieses Foto lässt sich nicht öffnen. Bitte als JPEG oder PNG versuchen."); }
-  readReceipt(images);
+  const mine = form?.shots ? form : null;
+  if (mine && mine.shots.length + files.length > 4) return toast("Höchstens vier Fotos pro Bon.");
+  let shots;
+  try { shots = await Promise.all(files.map(shrink)); } catch { return toast("Dieses Foto lässt sich nicht öffnen. Bitte als JPEG oder PNG versuchen."); }
+  if (mine && form !== mine) return; // Der Dialog wurde inzwischen geschlossen.
+  form = { shots: [...(mine?.shots || []), ...shots] };
+  drawShots();
+}
+// Erst ansehen, dann senden. Die Fotos bleiben nur im Speicher, bis der Bon gelesen ist.
+function drawShots() {
+  const n = form.shots.length;
+  open(n > 1 ? "Fotos prüfen" : "Foto prüfen", `<p>Ist alles gut zu lesen? Erst wenn du auf „Senden“ tippst, geht ${n > 1 ? "der Bon mit allen Fotos" : "das Foto"} an Claude. Gespeichert wird kein Foto.</p>
+    <div class="shots"></div>
+    <div class="row"><button class="btn main" data-do="shots-send">Senden</button>${n < 4 ? `<label class="btn file">Weiterer Abschnitt<input type="file" accept="image/*" multiple data-receipt></label>` : ""}</div>`);
+  form.shots.forEach((canvas, i) => {
+    const box = document.createElement("div");
+    box.innerHTML = `<button class="btn bad" data-do="shot-del" data-i="${i}">Foto ${n > 1 ? `${i + 1} ` : ""}verwerfen</button>`;
+    canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", `Foto ${i + 1} vom Kassenbon`);
+    box.prepend(canvas); $(".shots").append(box);
+  });
 }
 async function readReceipt(images) {
   const mine = form = { images };
@@ -818,6 +876,7 @@ async function readReceipt(images) {
     return open("Kassenbon lesen", `<p>${esc(toastBox.textContent)}</p><div class="row"><button class="btn main" data-do="receipt-again">Noch einmal versuchen</button><button class="btn" data-do="buy">Von Hand eintragen</button></div>`);
   }
   const shop = [...Object.values(state.markets), state.settings.bulk.name].find((x) => r.shop.toLowerCase().includes(x.split(" ")[0].toLowerCase())) || r.shop;
+  for (const i of r.items) i.counted = i.count;
   newBuy({ ...r, shop, scanned: true, kind: isBulk(shop) ? "vorrat" : "woche" });
   drawBuy();
   try { setState(await api("state")); } catch { /* die Kosten erscheinen beim nächsten Abgleich */ }
@@ -901,6 +960,7 @@ const submits = {
   supper: async (f) => { if (await saveState("supper", values(f), "Gespeichert.")) sheet.close(); },
   buy: async () => {
     const { images, scanned, sum, ...body } = form;
+    body.items = body.items.map(({ counted, guess, ...row }) => row.new && !row.a ? { ...row, n: 0 } : { ...row, new: null });
     const r = await saveState("buy", body, "Der Einkauf ist gespeichert.");
     if (!r) return;
     // Der neue Fensterinhalt ersetzt auch die Meldung, deshalb kommt sie danach noch einmal.
@@ -956,7 +1016,12 @@ document.addEventListener("change", (e) => {
   else if ("missed" in t.dataset) saveState("plan/missed", { week, day: form.day, on: t.checked }, t.checked ? "Zählt nicht als gegessen." : "Zählt wieder als gegessen.");
   else if (t.dataset.b === "kind") drawBuy(true);
   else if (t.dataset.b === "shop" && !form.scanned && !form.edit && isBulk(t.value) && form.kind !== "vorrat") { form.kind = "vorrat"; drawBuy(true); }
-  else if (t.dataset.bi === "a") { const row = form.items[t.closest("[data-i]").dataset.i], a = state.articles[row.a]; if (a) Object.assign(row, { n: a.pack * (row.count || 1), guess: false }); drawBuy(true); }
+  else if (t.dataset.bi === "count") {
+    // Die Gesamtmenge wächst mit der Anzahl. Nicht neu zeichnen, sonst ginge ein Tipp auf „Speichern“ verloren.
+    const box = t.closest(".buy"), row = form.items[box.dataset.i], now = toNumber(t.value) || 1, n = $("[data-bi=n]", box);
+    if (n && toNumber(row.n)) { row.n = Math.round(toNumber(row.n) / (row.counted || 1) * now * 1000) / 1000; n.value = num(row.n); }
+    row.counted = now;
+  }
   else if ("move" in t.dataset && t.value !== "") planCall("plan/move", { day: form.day, to: Number(t.value) }).then((ok) => ok && sheet.close());
 });
 document.addEventListener("input", (e) => {
@@ -969,12 +1034,30 @@ document.addEventListener("input", (e) => {
     row[t.dataset.f] = t.type === "checkbox" ? t.checked : t.value;
     if (t.dataset.f === "a") $(".unit", t.closest(".edit")).firstChild.textContent = unitText(t.value);
   } else if (t.dataset.b) form[t.dataset.b] = t.type === "checkbox" ? t.checked : t.value;
-  else if (t.dataset.bi) form.items[t.closest("[data-i]").dataset.i][t.dataset.bi] = t.value.trim();
+  else if (t.dataset.bi) form.items[t.closest("[data-i]").dataset.i][t.dataset.bi] = t.value.trim(), $(".each", t.closest(".buy")).textContent = each(form.items[t.closest("[data-i]").dataset.i]);
+  else if (t.dataset.new) form.items[t.closest("[data-i]").dataset.i].new[t.dataset.new] = t.value;
+  else if ("find" in t.dataset) showHits(t);
   else if (t.dataset.avoid) form.avoid = form.avoid.filter((x) => x !== t.dataset.avoid).concat(t.checked ? t.dataset.avoid : []);
   else if (t.name === "plant_share") form.plant_share = t.value;
   else if (t.name === "price" && t.form?.auto) t.form.auto.checked = false; // ein eigener Preis soll stehen bleiben
   else if (t.dataset.x) form.fixed[t.closest("[data-i]").dataset.i][t.dataset.x] = t.type === "checkbox" ? t.checked : t.value;
   else if (t.dataset.m && t.closest("[data-form=members]")) form.members[t.closest("[data-i]").dataset.i][t.dataset.m] = t.value;
+});
+document.addEventListener("focusin", (e) => { if ("find" in e.target.dataset) { e.target.select(); showHits(e.target); e.target.closest(".buy").scrollIntoView({ block: "start" }); } });
+document.addEventListener("focusout", (e) => {
+  const t = e.target;
+  // Kurz warten, damit ein Tipp auf einen Treffer noch ankommt. Danach steht wieder der gewählte Artikel da.
+  if ("find" in t.dataset) setTimeout(() => {
+    if (!t.isConnected || document.activeElement === t || t.closest(".buy").contains(document.activeElement)) return;
+    t.value = state.articles[form?.items?.[t.closest("[data-i]").dataset.i]?.a]?.name || ""; $(".hits", t.closest(".buy")).hidden = true;
+  }, 300);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && "find" in e.target.dataset) {
+    // Die Eingabetaste wählt den ersten Treffer, löst aber nie eine Zuordnung.
+    e.preventDefault(); const best = $(".hits button:not([data-id=''])", e.target.closest(".buy"));
+    if (best) best.click(); else e.target.blur();
+  }
 });
 sheet.addEventListener("close", () => { document.body.append(toastBox); form = null; });
 const wake = () => { if (!document.hidden) refresh().then(softRender); };

@@ -442,7 +442,7 @@ class T(unittest.TestCase):
         patch = unittest.mock.patch.object(ki, "ask", ask); patch.start(); self.addCleanup(patch.stop); return calls
 
     def test_receipt_is_only_read(self):
-        photo = "data:image/jpeg;base64,/9j/AAAA"; row = lambda **x: {"text": "X", "price": 1, "count": 1, "amount": 0, "article": "", **x}
+        photo = "data:image/jpeg;base64,/9j/AAAA"; row = lambda **x: {"text": "X", "price": 1, "count": 1, "amount": 0, "article": "", "new_name": "", "new_unit": "g", "new_pack": 0, "new_category": "Vorratsregal", **x}
         with self.assertRaisesRegex(app.Problem, "API-Schlüssel"): self.app.act("ai/receipt", {"images": [photo]})
         calls = self.fake_ai({"readable": True, "shop": "LIDL", "date": "2099-01-01", "total": 10.5, "items": [row(text="H-MILCH", article="milch", count=2, price=2.1), row(article="erfunden"), row(article="milch", amount=3000)]})
         before = {k: json.dumps(self.d[k]) for k in ("buys", "stock", "articles")}; r = self.app.act("ai/receipt", {"images": [photo]}); pack = self.d["articles"]["milch"]["pack"]
@@ -450,6 +450,50 @@ class T(unittest.TestCase):
         self.assertEqual({k: json.dumps(self.d[k]) for k in before}, before); self.assertNotIn("Person 1", str(calls))
         for bad in ([], ["data:image/svg+xml;base64,AAAA"], ["http://x"]):
             with self.assertRaises(app.Problem): self.app.act("ai/receipt", {"images": bad})
+
+    def receipt(self, shop, *items):
+        """Bon mit den angegebenen Positionen auslesen lassen."""
+        base = {"price": 2, "count": 1, "amount": 0, "article": "", "new_name": "", "new_unit": "g", "new_pack": 0, "new_category": "Vorratsregal"}
+        calls = self.fake_ai({"readable": True, "shop": shop, "date": "2027-01-05", "total": 5, "items": [{**base, **x} for x in items]}); return self.app.act("ai/receipt", {"images": ["data:image/png;base64,AAAA"]}), calls
+
+    def test_abbreviations_are_learned_per_shop(self):
+        with self.on("2027-01-05"):
+            week = {"kind": "woche", "week": "2027-01-04", "shop": "Rewe", "prices": False}
+            self.buy(id="bon12345", items=[{"a": "vollkornbrot", "name": "VITAL + PRO", "price": 3.78, "count": 2, "n": 2}, {"a": "bananen", "name": "BANANE BW", "price": 3.6, "n": 1810}, {"a": "", "name": "TRAGETASCHE", "price": 0.5, "skip": True}, {"a": "", "name": "XYZ", "price": 1}, {"a": "butter", "price": 2, "n": 250}], **week)
+            self.assertEqual({x["text"]: x["a"] for x in self.app.state()["names"]}, {"VITAL + PRO": "vollkornbrot", "BANANE BW": "bananen", "TRAGETASCHE": ""})
+            r, calls = self.receipt("REWE City Musterstadt", {"text": "Vital+Pro", "count": 3, "article": "toast", "amount": 9}, {"text": "BANANE BW"}, {"text": "TRAGETASCHE", "new_name": "Tasche", "new_unit": "Stk", "new_pack": 1})
+            self.assertEqual([(i["a"], i["n"], i["guess"], i["new"]) for i in r["items"]], [("vollkornbrot", 3, False, None), ("bananen", 1810, True, None), ("", 0, False, None)]); self.assertIn("Rewe | VITAL + PRO | vollkornbrot", str(calls)); self.assertIn("Rewe | TRAGETASCHE | kein Artikel", str(calls))
+            self.assertEqual(self.receipt("Lidl", {"text": "VITAL PRO"})[0]["items"][0]["a"], "")  # gilt nur für dieses Geschäft
+            self.buy(id="bon12345", edit=True, items=[{"a": "toast", "name": "VITAL + PRO", "price": 3.78, "count": 2, "n": 2}, {"a": "", "name": "BANANE BW", "price": 3.6}], **week); names = {x["text"]: x["a"] for x in self.app.state()["names"]}; self.assertEqual(names, {"VITAL + PRO": "toast", "TRAGETASCHE": ""})
+            self.app.act("backup/restore", {"data": json.dumps(self.app.data)}); self.app.act("names/delete", {"shop": "rewe", "key": "TRAGETASCHE"}); self.assertEqual(len(self.app.state()["names"]), 1); self.app.act("names/delete", {"shop": "x", "key": "y"})
+
+    def test_late_change_keeps_corrected_abbreviations(self):
+        with self.on("2027-01-05"):
+            row = lambda aid, name="VITAL + PRO": {"a": aid, "name": name, "price": 2, "n": 1}; week = {"kind": "woche", "week": "2027-01-04", "shop": "Rewe"}; names = lambda: {x["text"]: x["a"] for x in self.app.state()["names"]}
+            first = [row("toast"), row("", "XYZ")]; self.buy(id="erster12", items=first, **week); self.buy(id="zweiter1", items=[row("vollkornbrot"), row("butter", "XYZ")], **week); right = {"VITAL + PRO": "vollkornbrot", "XYZ": "butter"}; self.assertEqual(names(), right)
+            self.buy(id="erster12", edit=True, total=5, items=first, **week); self.assertEqual(names(), right); self.buy(id="erster12", edit=True, items=[row("wraps"), first[1]], **week); self.assertEqual(names(), {**right, "VITAL + PRO": "wraps"})
+
+    def test_new_article_from_a_receipt(self):
+        with self.on("2027-01-05"):
+            r, _ = self.receipt("Rewe", {"text": "KOKOSFETT PLATTE", "price": 14.34, "count": 6, "new_name": "Kokosfett", "new_pack": 250}, {"text": "BUTTER X", "new_name": "butter", "new_pack": 250}); item = r["items"][0]
+            self.assertEqual((item["new"], item["n"], item["guess"]), ({"name": "Kokosfett", "unit": "g", "pack": 250, "cat": "Vorratsregal"}, 1500, True)); self.assertEqual((r["items"][1]["a"], r["items"][1]["new"]), ("butter", None)); count = len(self.d["articles"])
+            send = lambda **x: self.buy(**{"id": "bon12345", "kind": "woche", "week": "2027-01-04", "shop": "Rewe", "items": [{**item, "n": 0}, {**item, "name": "KOKOSF.", "n": 0}], **x})
+            for bad in ({"total": "x"}, {"items": [{**item, "new": {**item["new"], "unit": "Pfund"}}]}, {"items": [{**item, "new": {**item["new"], "name": ""}}]}, {"week": "2027-01-05"}):
+                with self.assertRaises(app.Problem): send(**bad)
+            self.assertEqual((len(self.d["articles"]), self.d["names"]), (count, {})); s = send(); new = next(a for a in self.d["articles"].values() if a["name"] == "Kokosfett"); self.assertEqual(len(self.d["articles"]), count + 1)
+            self.assertEqual((new["price"], new["milk"], new["quotes"]["rewe"]["pack"]), (2.39, "pruefen", 250)); self.assertEqual([(i["a"], i["count"], i["n"]) for i in s["buys"][0]["items"]], [(new["id"], 6, 1500)] * 2); self.assertEqual(self.receipt("Rewe", {"text": "KOKOSFETT PLATTE", "count": 2})[0]["items"][0]["n"], 500)
+            self.app.act("article", {**new, "unit": "Stk", "pack": 1, "swap": "", "nutri": []}); self.assertEqual({x["n"] for x in self.d["names"]["rewe"].values()}, {0}); self.app.act("article/delete", {"id": new["id"]}); self.assertEqual(self.d["names"], {}); self.app.act("backup/restore", {"data": json.dumps(self.app.data)})
+
+    def test_update_from_0_4_1(self):
+        with self.on("2027-01-05"):
+            for rid in app.seed.V8_RECIPES: del self.d["recipes"][rid]
+            for aid in app.seed.V8_ARTICLES: del self.d["articles"][aid]
+            self.app.create("2027-01-04"); self.buy(id="bon12345", kind="woche", week="2027-01-04", shop="Rewe", items=[{"a": "bananen", "name": "BANANE REWE BW", "price": 3.6, "n": 1810}, {"a": "", "name": "KOKOSFETT PLATTE", "price": 14.34, "count": 6}])
+            self.app.act("rate", {"id": "r10", "value": "gut"}); self.app.act("ai/topup", {"usd": 5}); self.app.store.set_key("sk-ant-geheim-1234567890"); del self.d["names"]; self.d["version"] = 7
+            self.app.store.save(); before = json.loads(json.dumps(self.d)); view = self.app.view("2027-01-04"); neu = app.App(app.Store(self.dir)); d = neu.data
+            for k in ("plans", "buys", "stock", "ratings", "ai", "settings", "members", "base"): self.assertEqual(d[k], before[k])
+            self.assertEqual({k: d["recipes"][k] for k in before["recipes"]}, before["recipes"]); self.assertEqual(neu.view("2027-01-04"), view); self.assertEqual([(x["label"], x["text"], x["a"]) for x in neu.state()["names"]], [("Rewe", "BANANE REWE BW", "bananen")])
+            self.assertTrue(neu.store.key()); self.assertEqual([n.split("_")[-1] for n in neu.store.backup_names()], ["update.json"]); neu.act("backup/restore", {"data": json.dumps(before)}); self.assertIn("rewe", neu.data["names"])
 
     def test_costs_and_credit(self):
         self.assertAlmostEqual(ki.cost("claude-haiku-5-5", (10_000, 2_000)), 0.002); self.assertAlmostEqual(ki.cost("claude-haiku-5-5", (200_000, 1_000)), 0.1025); self.assertAlmostEqual(ki.cost("claude-sonnet-5-6", (10_000, 2_000)), 0.04)
@@ -516,6 +560,16 @@ class T(unittest.TestCase):
         self.assertEqual(seen[-1][0], "/v1/models/claude-haiku-5-5")
 
     # ---------- Abwechslung ----------
+
+    def test_nothing_repeats_within_a_week(self):
+        random.seed(8); self.d["settings"]["warm"] = "noon"; self.d["avoid"] = ["laktose", "milcheiweiss"]; seen = lambda days: planner.repeats([planner.traits(self.d, self.d["recipes"][r], 1) for r in days])[0]
+        for k in range(8):
+            wk = (dt.date(2027, 1, 4) + dt.timedelta(weeks=k)).isoformat(); days = self.app.create(wk)["days"]; self.assertEqual(seen(days), 0, [self.d["recipes"][r]["name"] for r in days])
+            self.assertLessEqual(self.app.view(wk)["shopping"]["total"], 200)
+        by_name = {r["name"]: r["id"] for r in self.d["recipes"].values()}; two = [by_name["Mildes Gemüse-Curry mit Kichererbsen und Reis"], by_name["Nudeln mit Tomaten-Kichererbsen-Soße"], by_name["Gebratener Gemüsereis mit Ei"]]; self.assertGreaterEqual(seen(two), 2)
+        # Mitten in der Woche neu geplant, richtet sich der Rest nach den Tagen, die schon vorbei sind.
+        with self.on("2027-01-07"):
+            old = [by_name["Thunfisch-Nudeln mit Tomaten und Mais"], by_name["Rote-Linsen-Suppe mit Möhren und Brot"], by_name["Mildes Gemüse-Curry mit Kichererbsen und Reis"]]; self.d["plans"]["2027-01-04"]["days"][:3] = old; days = self.app.create("2027-01-04", True)["days"]; self.assertEqual((days[:3], seen(days)), (old, seen(old)), [self.d["recipes"][r]["name"] for r in days])
 
     def test_variety_over_months(self):
         random.seed(4); tuna = {r["id"] for r in self.d["recipes"].values() if planner.has(r, {"thunfisch"})}; seen, last = set(), None

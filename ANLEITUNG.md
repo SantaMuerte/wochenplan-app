@@ -39,6 +39,7 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 - **Wer ist da?** Stelle für jeden Tag ein, wer mittags und abends mitisst. Mengen und Preise rechnen sich um. Eure übliche Woche speicherst du als Standardwoche.
 - **Mehr, Warme Hauptmahlzeit:** Stelle ein, ob es mittags oder abends warm gibt. Bei „Mittags“ plant die App das Gericht ohne Reste und abends gibt es Brotzeit. Was dabei auf den Tisch kommt, sucht ihr selbst aus. Bei „Abends“ gibt es mittags die Reste vom Vorabend.
 - **Mehr, Brotzeit am Abend:** Dafür rechnet die App einen Betrag ins Wochenbudget ein, passend zu den Personen, die abends da sind. Er ist ein Mittelwert aus den aktuellen Preisen von Brot, Belag, Gemüse und Knabberei. Du kannst auch einen eigenen Betrag eintragen. Wochen, die vor Version 0.4 schon eingekauft waren, behalten ihre alten Brotzeiten.
+- **Abwechslung:** Hauptzutaten wie Reis, Nudeln, Kichererbsen oder Linsen kommen möglichst nur einmal in der Woche vor, und die Beilagen wechseln. Planst du mitten in der Woche neu, bleiben die vergangenen Tage stehen, und der Rest richtet sich danach. Eine schon geplante Woche ändert sich durch ein Update nicht von allein.
 - **Einkauf erledigt:** Der Knopf steht unten auf der Einkaufsliste. Danach ändert die App diese Woche nicht mehr von allein, auch wenn sich Preise oder Vorlieben ändern. Von Hand geht weiter alles, und du kannst den Knopf zurücknehmen.
 - **Mehr, Was nicht schmeckt:** Zutaten antippen, die ihr nicht mögt. Kommende Pläne ändern sich sofort, außer du hast schon Artikel abgehakt.
 - **Mehr, Artikel, Preise und Vorrat:** Preise anpassen und markieren, was ihr zum Beispiel aus dem Großmarkt schon zu Hause habt.
@@ -53,7 +54,9 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 - **Mehr, Großmarkt und Monatsvorrat:** Schalte den Vergleich ein und trage Preise von Großpackungen ein. Preise ohne Mehrwertsteuer rechnet die App um. Sie zeigt dann, welche Packungen sich für euren Monatsbedarf lohnen und welche zu groß sind.
 - **Einkauf eintragen:** Der Knopf steht unten auf der Einkaufsliste. Bei „Eine Woche“ zählt der Betrag für diese Woche. Bei „Monatsvorrat“ merkt sich die App die Artikel mit Menge, zieht sie von den nächsten Einkaufslisten ab und verteilt die Kosten auf mehrere Wochen. Los geht es mit der laufenden Woche. Ist sie schon eingekauft oder ist es Freitag oder später, zählt der Vorrat ab der nächsten. Wochen mit „Einkauf erledigt“ überspringt die App. Nach einem Einkauf für eine Woche fragt sie, ob damit alles erledigt ist.
 - **Einkauf ändern:** Unter „Mehr“, „Einkäufe und Kassenbons“ tippst du auf einen Einkauf und dann auf „Ändern“. Der Monatsvorrat passt sich an, schon Verbrauchtes bleibt abgezogen.
-- **Kassenbon fotografieren:** Claude liest Geschäft, Artikel und Preise aus. Du siehst alles vor dem Speichern und kannst es ändern. Fotografiere einen langen Bon in bis zu vier Abschnitten. Dafür braucht die App den KI-Zugang.
+- **Kassenbon fotografieren:** Du siehst das Foto zuerst selbst. Erst mit „Senden“ geht es an Claude, gespeichert wird es nicht. Fotografiere einen langen Bon in bis zu vier Abschnitten. Danach siehst du Geschäft, Artikel und Preise und kannst vor dem Speichern alles ändern. Dafür braucht die App den KI-Zugang.
+- **Artikel zuordnen:** Tippe auf das Feld „Artikel suchen“ und gib ein Wort ein, zum Beispiel „mohr“ für Möhren. Kennt die App etwas noch nicht, schlägt sie einen neuen Artikel mit Name und Packung vor. Du kannst ihn anpassen oder auf „Nicht anlegen“ tippen.
+- **Gelernte Kürzel:** Beim Speichern merkt sich die App, was ein Kürzel in diesem Geschäft bedeutet, und trägt es beim nächsten Bon selbst ein. Unter „Mehr“, „Einkäufe und Kassenbons“, „Gelernte Kürzel“ kannst du falsche löschen. Aus schon gespeicherten Einkäufen lernt sie beim Update auf 0.4.2 ebenfalls.
 
 ## Reiter „Auswertung“ und KI-Zugang
 
@@ -66,7 +69,7 @@ Kassenbon und Monatsauswertung laufen über Claude und kosten etwas:
 3. Trage ihn in der App unter „Mehr“, „KI-Zugang“ ein. Schicke ihn niemandem und schreibe ihn in keinen Chat.
 4. Trage unter „Auswertung“ ein, wie viel du aufgeladen hast. Anthropic verrät der App den Kontostand nicht. Sie zieht deshalb die Kosten jeder Anfrage ab und warnt, wenn weniger als 1 Dollar übrig ist. Weicht der Wert ab, trage den echten Stand von der Abrechnungsseite ein.
 
-Einmal im Monat fasst Claude zusammen, was gut ankommt, und schlägt neue Gerichte vor. In die Rezepte kommt nur, was du übernimmst. An Anthropic gehen das Foto des Bons, die Artikelliste, Gerichte, Bewertungen, Unverträglichkeiten und Abneigungen, aber keine Namen aus der App. Was sonst auf dem Bon steht, ist auf dem Foto zu sehen. Der Server braucht dafür Zugriff auf `api.anthropic.com`.
+Einmal im Monat fasst Claude zusammen, was gut ankommt, und schlägt neue Gerichte vor. In die Rezepte kommt nur, was du übernimmst. An Anthropic gehen das Foto des Bons, die Artikelliste, gelernte Kürzel, Gerichte, Bewertungen, Unverträglichkeiten und Abneigungen, aber keine Namen aus der App. Was sonst auf dem Bon steht, ist auf dem Foto zu sehen. Der Server braucht dafür Zugriff auf `api.anthropic.com`.
 
 ## Daten sichern und zurückholen
 

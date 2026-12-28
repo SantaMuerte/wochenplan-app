@@ -118,6 +118,10 @@ NUTRITION = {
     "maiswaffeln": (110, 389.3, 8.0, 79.4, 3.9, 2.2),  # Maiswaffeln gesalzen
     "brezeln": (250, 388.7, 11.5, 73.7, 4.3, 4.2),  # Salzbrezeln/Salzstangen (Laugendauergebäck)
     "cracker": (200, 495.2, 8.8, 58.5, 24.1, 4.3),  # Cracker
+    "suesskartoffeln": (0.85, 119.6, 1.6, 25.2, 0.6, 3.1),  # Batate/Süßkartoffel, roh
+    "fladenbrot": (400, 248.2, 8.2, 47.0, 2.3, 3.3),  # Weizenfladenbrot
+    "bulgur": (1, 353.0, 12.4, 68.0, 2.0, 6.7),  # Bulgur (Hartweizen) roh
+    "polenta": (1, 330.2, 8.7, 62.8, 2.8, 9.4),  # Mais Grieß
     "bruehe": (1, 0, 0, 0, 0, 0),  # in den üblichen Mengen vernachlässigbar
     "essig": (1, 0, 0, 0, 0, 0),
     "gewuerze": (0, 0, 0, 0, 0, 0),

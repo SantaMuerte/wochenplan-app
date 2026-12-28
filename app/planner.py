@@ -4,6 +4,7 @@ import copy
 import datetime as dt
 import math
 import random
+from collections import Counter
 
 from seed import (BOXES, CATEGORIES, LEGUMES, LUNCHES, NOT_PRODUCE, PRODUCE_GRAMS,
                   READY_MADE, supper_parts)
@@ -21,11 +22,26 @@ MEALS = ("noon", "evening")
 SUPPER_PARTS = supper_parts()
 MID_WEEK = 3  # ab Donnerstag kommt das Brot aus dem Nachkauf
 OPENED = 1.15  # Zuschlag bei der Brotzeit für Reste in angebrochenen Packungen
-EASY_MINUTES, EASY_ITEMS = 35, 8  # was darüber liegt, gilt als aufwendig und kommt seltener dran
+EASY_MINUTES, EASY_ITEMS = 30, 8  # was darüber liegt, gilt als aufwendig und kommt seltener dran
 TASTE = {"gut": -14, "ok": 14, "schlecht": 200}  # gemeinsame Bewertung: so viel Strafe oder Bonus beim Aussuchen
+# Abwechslung: So oft darf eine Hauptzutat pro Woche vorkommen, sonst einmal. Verwandtes zählt zusammen.
+OFTEN = {"kartoffeln": 2, "brot": 2, "tomatensosse": 2, "eier": 2, "moehren": 2}
+SAME = {aid: name for name, parts in {
+    "nudeln": "nudeln spaghetti lasagneplatten spaetzle", "reis": "reis milchreis", "couscous": "couscous bulgur",
+    "gnocchi": "gnocchi", "polenta": "polenta griess", "brot": "vollkornbrot toast burgerbroetchen", "wraps": "wraps", "fladenbrot": "fladenbrot",
+    "linsen": "rote_linsen tellerlinsen", "bohnen": "kidneybohnen weisse_bohnen", "kichererbsen": "kichererbsen",
+    "erbsen": "tk_erbsen tk_erbsen_moehren", "spinat": "tk_blattspinat tk_rahmspinat", "hähnchen": "haehnchenbrust haehnchenschenkel",
+    "tomatensosse": "tomaten_passiert tomaten_gehackt", "eier": "eier", "mais": "mais", "kokosmilch": "kokosmilch", "apfelmus": "apfelmus",
+    "haferflocken": "haferflocken", "quark": "quark sojaquark",
+}.items() for aid in parts.split()}
+# Kleine Mengen sind keine Hauptzutat, und diese hier sind es nie.
+AT_LEAST = {"kartoffeln": 1000, "moehren": 500, "eier": 6, "tomaten": 500}
+MINOR = {"zwiebeln", "knoblauch", "zitrone", "suppengruen", "tk_kraeuter"}
+STYLES = [("suppe", "eintopf", "-topf"), ("pfanne", "gebraten"), ("auflauf", "lasagne", "vom blech"), ("curry",), ("salat mit",)]
 BULK_MONTH = 30.4 / 7  # Wochen pro Monat
 # So viele Monate darf eine Großpackung reichen, bevor sie zu groß ist, nach Abteilung.
 BULK_LASTS = (0.5, 0.5, 1, 1, 3, 6, 6, 6)
+FRESH = {CATEGORIES[0], CATEGORIES[3], CATEGORIES[4]}  # in diesen Abteilungen ist jeder Artikel eine Hauptzutat
 DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
 
@@ -548,76 +564,126 @@ def is_staple(data, aid):
     return (data["articles"].get(aid) or {}).get("staple", False)
 
 
-def score(data, week, days, used, factors, reserve=0):
-    """Strafpunkte eines Plans, kleiner ist besser."""
-    settings, recipes = data["settings"], data["recipes"]
-    month = dt.date.fromisoformat(week).month
-    chosen = [recipes.get(r) for r in days]
-    kinds = [r["kind"] for r in chosen if r]
+def mains(data, recipe):
+    """Hauptzutaten eines Gerichts, an denen sich Wiederholungen in der Woche zeigen."""
+    out = set()
+    for item in recipe["items"]:
+        aid = item["a"]
+        if item.get("opt") or aid in MINOR or item["n"] < AT_LEAST.get(aid, 0):
+            continue
+        article = data["articles"].get(aid)
+        if aid in SAME:
+            out.add(SAME[aid])
+        elif article and article["cat"] in FRESH and not article.get("staple"):
+            out.add(aid)
+    return out
+
+
+def traits(data, recipe, month):
+    """Was score von einem Gericht wissen muss. Es ändert sich beim Suchen nicht und wird nur einmal ermittelt."""
+    items, name = recipe["items"], recipe["name"].lower()
+    extra = 3 * max(0, sum(not is_staple(data, i["a"]) for i in items) - EASY_ITEMS)
+    extra += TASTE.get((data["ratings"].get(recipe["id"]) or {}).get("v"), 0)
+    extra += 150 if recipe["months"] and month not in recipe["months"] else 0
+    return {"id": recipe["id"], "kind": recipe["kind"], "side": recipe["side"], "mains": mains(data, recipe), "points": extra,
+            "styles": [k for k, parts in enumerate(STYLES) if any(p in name for p in parts)],
+            "long": max(0, recipe["minutes"] - EASY_MINUTES), "legumes": has(recipe, LEGUMES), "ready": has(recipe, READY_MADE),
+            "rare": has(recipe, {RARE}), "eggs": any(i["a"] == "eier" and i["n"] >= 8 for i in items)}
+
+
+def repeats(chosen):
+    """Was sich in einer Woche wiederholt: (Hauptzutaten über ihrer Grenze, gleiche Zubereitungsarten)."""
+    names = Counter(m for t in chosen for m in t["mains"])
+    styles = Counter(k for t in chosen for k in t["styles"])
+    return sum(max(0, n - OFTEN.get(m, 1)) for m, n in names.items()), sum(n - 1 for n in styles.values())
+
+
+def score(data, week, days, used, factors, reserve=0, limit=None, known=None):
+    """Strafpunkte eines Plans, kleiner ist besser. Ab limit wird nicht weiter gerechnet.
+
+    known: Zwischenspeicher für traits, wenn viele Pläne einer Woche verglichen werden."""
+    settings, recipes, known = data["settings"], data["recipes"], {} if known is None else known
+    month = int(week[5:7])
+    for rid in days:
+        if rid in recipes and rid not in known:
+            known[rid] = traits(data, recipes[rid], month)
+    slots = [known.get(rid) for rid in days]
+    chosen = [t for t in slots if t]
+    kinds = [t["kind"] for t in chosen]
     points = 200 * max(0, kinds.count("fleisch") - settings["max_meat"])
     points += 150 * abs(kinds.count("fisch") - settings["fish"])
     points += 60 * max(0, kinds.count("suess") - MAX_SWEET)
-    points += 50 * max(0, MIN_LEGUMES - sum(has(r, LEGUMES) for r in chosen if r))
-    points += 40 * max(0, sum(has(r, READY_MADE) for r in chosen if r) - MAX_READY)
-    rare = {rid for rid in recipes if has(recipes[rid], {RARE})}
-    if any(used.get(rid, RARE_WEEKS) < RARE_WEEKS for rid in rare):
-        points += 150 * sum(r in rare for r in days)
-    ids = [r for r in days if r]
-    points += 500 * (len(ids) - len(set(ids)))
-    for index, recipe in enumerate(chosen):
-        if not recipe:
+    points += 50 * max(0, MIN_LEGUMES - sum(t["legumes"] for t in chosen))
+    points += 40 * max(0, sum(t["ready"] for t in chosen) - MAX_READY)
+    if any(back < RARE_WEEKS and rid in recipes and has(recipes[rid], {RARE}) for rid, back in used.items()):
+        points += 150 * sum(t["rare"] for t in chosen)
+    points += 500 * (len(chosen) - len({t["id"] for t in chosen}))
+    for index, dish in enumerate(slots):
+        if not dish:
             continue
-        back = used.get(recipe["id"], MEMORY_WEEKS + 1)
+        back = used.get(dish["id"], MEMORY_WEEKS + 1)
         points += 100 * (REPEAT_WEEKS + 1 - back) if back <= REPEAT_WEEKS else 4 * (MEMORY_WEEKS + 1 - back)
-        if recipe["months"] and month not in recipe["months"]:
-            points += 150
-        # Einfache Gerichte bevorzugen, am Wochenende darf es etwas länger dauern.
-        points += max(0, recipe["minutes"] - EASY_MINUTES) * (0.8 if index < 5 else 0.4)
-        points += 3 * max(0, sum(not is_staple(data, i["a"]) for i in recipe["items"]) - EASY_ITEMS)
-        points += TASTE.get((data["ratings"].get(recipe["id"]) or {}).get("v"), 0)
-        before = chosen[index - 1] if index else None
-        if before and before["side"] == recipe["side"]:
+        # Schnelle Gerichte bevorzugen, am Wochenende darf es etwas länger dauern.
+        points += dish["points"] + dish["long"] * (1.2 if index < 5 else 0.6)
+        before = slots[index - 1] if index else None
+        if before and before["side"] == dish["side"]:
             points += 10
-        if before and before["kind"] == recipe["kind"] == "fleisch":
+        if before and before["kind"] == dish["kind"] == "fleisch":
             points += 15
-    points += 25 * max(0, sum(i["a"] == "eier" and i["n"] >= 8 for r in chosen if r for i in r["items"]) - 1)
-    sides = [r["side"] for r in chosen if r]
-    points += sum(8 * max(0, sides.count(s) - 2) for s in set(sides))
+    points += 25 * max(0, sum(t["eggs"] for t in chosen) - 1)
+    same, style = repeats(chosen)
+    points += 90 * same + 20 * style
+    if limit is not None and points >= limit:
+        return points
     total = shopping(data, days, factors)["total"]
     over = max(0, total + reserve - settings["budget"])
-    points += 25 * over + (20 if over else 0)
+    points += 25 * over + (50 if over else 0)
     return points + total / 20
 
 
-def pick_days(data, week, reserve=0, rng=random):
+def pick_days(data, week, reserve=0, keep=(), rng=random):
     """Gerichte per Zufallssuche mit anschließender Verbesserung wählen. Leer, wo niemand warm isst.
 
-    reserve: Geld, das in dieser Woche schon für anderes auf der Liste verplant ist."""
+    reserve: Geld, das in dieser Woche schon für anderes auf der Liste verplant ist.
+    keep: Gerichte der ersten Tage, die stehen bleiben."""
     avoid = avoided(data)
     pool = [r["id"] for r in data["recipes"].values() if usable(data, r, avoid)]
     factors, used = portions(data, week), recent_use(data, week)
-    open_days = [d for d in range(7) if factors["full"][d]]
+    keep = list(keep)
+    open_days = [d for d in range(len(keep), 7) if factors["full"][d]]
     if not pool or not open_days:
-        return [""] * 7
-    best, best_points = None, None
-    for _ in range(4):
-        days, start = [""] * 7, rng.sample(pool, min(len(pool), len(open_days)))
+        return keep + [""] * (7 - len(keep))
+    best, best_points, known = None, None, {}
+    for attempt in range(12):
+        if attempt >= 4 and tidy(data, best, factors, reserve, known):
+            break  # weitere Runden nur, wenn sich noch etwas wiederholt oder zu teuer ist
+        days, start = keep + [""] * (7 - len(keep)), rng.sample(pool, min(len(pool), len(open_days)))
         for index, day in enumerate(open_days):
             days[day] = start[index % len(start)]
-        points = score(data, week, days, used, factors, reserve)
-        for _ in range(600):
+        if attempt >= 4 and attempt % 2:  # abwechselnd vom besten Plan aus weitersuchen, drei Tage neu gelost
+            days = list(best)
+            for day in rng.sample(open_days, min(3, len(open_days))):
+                days[day] = rng.choice(pool)
+        points = score(data, week, days, used, factors, reserve, known=known)
+        for _ in range(3000):
             trial = list(days)
             i, j = rng.choice(open_days), rng.choice(open_days)
             if rng.random() < 0.3:
                 trial[i], trial[j] = trial[j], trial[i]
             else:
                 trial[i] = rng.choice(pool)
-            value = score(data, week, trial, used, factors, reserve)
+            value = score(data, week, trial, used, factors, reserve, points, known)
             if value < points:
                 days, points = trial, value
         if best is None or points < best_points:
             best, best_points = days, points
     return best
+
+
+def tidy(data, days, factors, reserve, known):
+    """Nichts wiederholt sich, und die Woche liegt im Budget."""
+    same, _ = repeats([known[r] for r in days if r in known])
+    return not same and shopping(data, days, factors)["total"] + reserve <= data["settings"]["budget"]
 
 
 def swap_day(data, week, days, index, reserve=0, rng=random):
@@ -626,7 +692,8 @@ def swap_day(data, week, days, index, reserve=0, rng=random):
     if not pool:
         return days[index]
     used, factors = recent_use(data, week), portions(data, week)
-    ranked = sorted(((score(data, week, days[:index] + [r] + days[index + 1:], used, factors, reserve), r)
+    known = {}
+    ranked = sorted(((score(data, week, days[:index] + [r] + days[index + 1:], used, factors, reserve, known=known), r)
                      for r in pool))
     near = [r for points, r in ranked[:5] if points <= ranked[0][0] + 30]
     return rng.choice(near)

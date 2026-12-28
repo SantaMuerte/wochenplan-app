@@ -131,6 +131,10 @@ salami|Salami|g|200|1.80|2
 maiswaffeln|Maiswaffeln|Stk|1|0.90|5
 brezeln|Salzbrezeln oder Salzstangen|Stk|1|0.90|5
 cracker|Cracker|Stk|1|1.00|5
+suesskartoffeln|Süßkartoffeln|g|1000|2.40|0
+fladenbrot|Fladenbrot|Stk|1|1.40|1
+bulgur|Bulgur|g|500|1.40|5
+polenta|Polenta (Maisgrieß)|g|500|1.20|5
 """
 
 # Milch: kuh = Milcheiweiß und Laktose, laktosefrei = nur Milcheiweiß, pruefen = je nach Marke steckt Milch drin.
@@ -140,7 +144,7 @@ _MILK = {
     "laktosefrei": "gouda kaesescheiben reibekaese emmentaler hartkaese milch_lf joghurt_lf quark_lf butter_lf sahne_lf "
                    "schmand_lf mozzarella_lf feta_lf",
     "pruefen": "vollkornbrot toast burgerbroetchen wraps aufschnitt aufstrich gnocchi wiener fischstaebchen tk_bratlinge "
-               "salami maiswaffeln brezeln cracker "
+               "salami maiswaffeln brezeln cracker fladenbrot "
                "tk_mischgemuese roestzwiebeln muesli knaecke nussmus broesel bruehe gewuerze margarine",
 }
 # Artikel: (pflanzlicher Ersatz, Menge des Ersatzes je Einheit)
@@ -248,6 +252,41 @@ Fischstäbchen mit Ofenkartoffeln und Gurkensalat|fisch|kartoffeln|40||fischstae
 Hafer-Pfannkuchen mit Apfelmus|suess|hafer|30||haferflocken 300, mehl 150, eier 5, milch 750, apfelmus 2, oel 40|Haferflocken in der Milch 10 Minuten quellen lassen. {150 g} Mehl und Eier unterrühren und kleine Pfannkuchen backen. Mit Apfelmus servieren.|
 Couscous-Salat mit Kichererbsen und Gurke|veg|couscous|20||couscous 600, kichererbsen 2, gurke 1, tomaten? 500, paprika? 2, zitrone 1, oel 60, bruehe 15|Couscous mit heißer Brühe quellen lassen. Gemüse klein schneiden, mit Kichererbsen, Öl und Zitronensaft untermischen.|
 Nudelsuppe mit Gemüse und Ei|veg|nudeln|30||nudeln 500, suppengruen 1, tk_erbsen_moehren 750, eier 8, vollkornbrot 1, oel 20, bruehe 40|Suppengrün würfeln und anbraten, {2000 ml} Brühe dazu und 10 Minuten kochen. Nudeln und Gemüse 10 Minuten mitgaren. Hartgekochte Eier und Brot dazu.|
+Ofenkartoffeln mit Kräuterquark und Gurkensalat|veg|kartoffeln|40||kartoffeln 2500, quark 1000, milch 100, tk_kraeuter 1, gurke 2, oel 50, essig 30|Kartoffeln halbieren, mit Öl und Salz auf ein Blech setzen und bei 200 °C 30 Minuten backen. Quark mit Milch und Kräutern verrühren. Gurken in Scheiben mit Essig und Öl anmachen.|
+Nudeln mit Brokkoli-Tomaten-Soße|veg|nudeln|25||nudeln 1000, tk_brokkoli 1000, tomaten_passiert 2, zwiebeln 200, hartkaese 100, oel 40|Zwiebeln anbraten, Tomaten dazu und 10 Minuten köcheln. Brokkoli die letzten 5 Minuten mit den Nudeln kochen, abgießen und mit der Soße mischen. Mit Käse servieren.|
+Wraps mit Hähnchen und Gemüse|fleisch|wraps|25||wraps 2, haehnchenbrust 500, paprika 3, mais? 1, salat 1, joghurt? 500, oel 30|Hähnchen in Streifen durchbraten und mild würzen. Paprika in Streifen kurz mitbraten. Joghurt salzen, alles auf den Tisch stellen und selbst füllen.|
+Seelachs mit Zitronenreis und Erbsen|fisch|reis|30||seelachs 750, reis 600, tk_erbsen 750, zitrone 1, butter 40, mehl 40, oel 40|Reis kochen und Erbsen garen. Aufgetauten Fisch salzen, in {40 g} Mehl wenden und in Öl von beiden Seiten durchbraten. Reis mit Butter und Zitronensaft abschmecken.|
+Schneller Linseneintopf mit Gemüse und Brot|veg|brot|30||rote_linsen 500, suppengruen 1, kartoffeln 800, vollkornbrot 1, oel 30, bruehe 40, essig 20|Suppengrün und Kartoffeln klein würfeln und anbraten. Linsen und {2000 ml} Brühe dazu und 18 Minuten kochen. Mit Essig abschmecken und mit Brot servieren.|
+Süßkartoffelpfanne mit Spinat und Hirtenkäse|veg|suesskartoffeln|30||suesskartoffeln 2000, tk_blattspinat 750, feta 200, zwiebeln 200, fladenbrot? 1, oel 50|Süßkartoffeln klein würfeln und in Öl 12 Minuten braten. Zwiebeln und aufgetauten Spinat dazu und 6 Minuten garen. Käse darüberbröseln, dazu Fladenbrot.|
+Bulgurpfanne mit Paprika und Hirtenkäse|veg|bulgur|25||bulgur 600, paprika 3, zucchini? 2, tomaten_gehackt 1, feta 200, zwiebeln 200, oel 40, bruehe 15|Zwiebeln und Gemüse anbraten. Bulgur, Tomaten und {1000 ml} Brühe dazu und zugedeckt 12 Minuten quellen lassen. Käse darüberbröseln.|
+Bulgursalat mit Gurke, Tomaten und Ei|veg|bulgur|25||bulgur 600, gurke 2, tomaten 750, eier 8, zitrone 1, tk_kraeuter? 1, oel 60, bruehe 15|Bulgur in {1200 ml} Brühe 10 Minuten garen und abkühlen lassen. Gurken und Tomaten würfeln und mit Kräutern, Öl und Zitronensaft untermischen. Mit hartgekochten Eiern servieren.|
+Cremige Polenta mit Champignons und Spinat|veg|polenta|25||polenta 500, milch 1000, champignons 750, tk_blattspinat 500, zwiebeln 200, hartkaese 100, oel 40, bruehe 20|Milch und {1200 ml} Brühe aufkochen, Polenta einrühren und bei kleiner Hitze 8 Minuten quellen lassen. Pilze und Zwiebeln anbraten, Spinat dazu und 6 Minuten garen. Mit Käse servieren.|
+Polenta mit Tomaten-Zucchini-Gemüse|veg|polenta|30||polenta 500, zucchini 4, tomaten_gehackt 2, weisse_bohnen? 1, reibekaese 200, zwiebeln 200, oel 40, bruehe 30|Zwiebeln und Zucchini anbraten, Tomaten und Bohnen dazu und 12 Minuten schmoren. Polenta in {2200 ml} Brühe einrühren, 8 Minuten quellen lassen und den Käse unterrühren.|
+Schnelle Fladenbrot-Pizza mit Champignons und Paprika|veg|fladenbrot|25||fladenbrot 3, tomaten_passiert 1, reibekaese 200, champignons 500, paprika? 2, mais? 1, oel 20|Fladenbrote waagerecht halbieren und mit gewürzten Tomaten bestreichen. Mit Gemüse und Käse belegen und bei 220 °C 12 Minuten backen.|
+Gefülltes Fladenbrot mit Hähnchen und Krautsalat|fleisch|fladenbrot|30||fladenbrot 3, haehnchenbrust 500, weisskohl 1, gurke? 1, joghurt? 500, oel 50, essig 40|Kohl sehr fein hobeln, mit Salz, Essig und Öl kräftig durchkneten. Hähnchen in Streifen durchbraten. Fladenbrote anwärmen und mit Fleisch, Krautsalat, Gurke und Joghurt füllen.|
+Gnocchi mit Tomaten und Zucchini|veg|gnocchi|20||gnocchi 1500, zucchini 3, tomaten_gehackt 2, zwiebeln 200, mozzarella? 2, oel 40|Gnocchi goldbraun braten und herausnehmen. Zwiebeln und Zucchini anbraten, Tomaten dazu und 8 Minuten köcheln. Gnocchi und Mozzarella unterheben.|
+Gnocchi mit Brokkoli und Käsesoße|veg|gnocchi|20||gnocchi 1500, tk_brokkoli 1000, sahne 400, reibekaese 150, zwiebeln 100, oel 40|Brokkoli in wenig Wasser 6 Minuten garen. Zwiebeln und Gnocchi anbraten, Sahne dazu und den Käse darin schmelzen. Brokkoli unterheben.|
+Ofen-Süßkartoffeln mit Bohnen und Mais|veg|suesskartoffeln|40||suesskartoffeln 2200, kidneybohnen 2, mais 1, tomaten_gehackt 1, schmand? 200, salat? 1, oel 40|Süßkartoffeln in Spalten mit Öl und Salz bei 200 °C 30 Minuten backen. Bohnen, Mais und Tomaten mild gewürzt 8 Minuten köcheln. Mit Schmand und Salat servieren.|
+Bratkartoffeln mit Spiegelei und Gurkensalat|veg|kartoffeln|35||kartoffeln 2200, eier 10, gurke 2, zwiebeln 200, oel 70, essig 30|Kartoffeln in dünne Scheiben schneiden und in Öl zugedeckt 10 Minuten, dann offen 10 Minuten braten, Zwiebeln zum Schluss dazu. Eier durchbraten. Gurken mit Essig und Öl anmachen.|
+Lauch-Kartoffel-Suppe mit Hackfleisch|fleisch|kartoffeln|35||hackfleisch 500, lauch 3, kartoffeln 1200, schmand 200, vollkornbrot? 1, oel 10, bruehe 30|Hackfleisch krümelig durchbraten. Lauch und Kartoffelwürfel dazu, mit {1500 ml} Brühe 18 Minuten kochen. Schmand einrühren und mit Brot servieren.|
+Blumenkohlcremesuppe mit Kräutern und Brot|veg|brot|30||blumenkohl 2, kartoffeln 600, sahne 200, tk_kraeuter 1, vollkornbrot 1, zwiebeln 200, oel 30, bruehe 40|Zwiebeln anbraten, Blumenkohl und Kartoffelwürfel dazu und in {2000 ml} Brühe 18 Minuten weich kochen. Mit Sahne pürieren, Kräuter darüber und mit Brot servieren.|
+Tomatensuppe mit Bulgur und weißen Bohnen|veg|bulgur|25||tomaten_passiert 3, weisse_bohnen 2, bulgur 300, zwiebeln 200, moehren? 300, oel 40, bruehe 30|Zwiebeln und fein gewürfelte Möhren anbraten. Tomaten, Bulgur und {1500 ml} Brühe dazu und 15 Minuten köcheln. Bohnen darin erwärmen.|
+Spätzle mit Champignonrahm und Salat|veg|nudeln|25||spaetzle 1000, champignons 1000, sahne 400, zwiebeln 200, salat 1, oel 40, essig 20|Pilze und Zwiebeln kräftig anbraten, Sahne dazu und 5 Minuten köcheln. Spätzle nach Packung garen und untermischen. Salat mit Essig und Öl anmachen.|
+Wraps mit Rührei, Spinat und Käse|veg|wraps|20||wraps 2, eier 10, tk_blattspinat 500, reibekaese 150, tomaten? 500, oel 30|Aufgetauten Spinat dünsten, verquirlte Eier dazugeben und ganz stocken lassen. Mit Käse und Tomaten in die Wraps füllen, einrollen und kurz anbraten.|
+Fisch-Wraps mit Krautsalat|fisch|wraps|25||seelachs 750, wraps 2, weisskohl 1, joghurt? 500, zitrone 1, oel 60, essig 40|Kohl sehr fein hobeln, mit Salz, Essig und Öl durchkneten. Aufgetauten Fisch in Streifen durchbraten. Joghurt mit Zitronensaft verrühren, alles selbst einrollen.|
+Linsen-Bulgur mit Möhren und Joghurt|veg|bulgur|30||bulgur 400, rote_linsen 300, moehren 800, joghurt? 500, zwiebeln 200, oel 50, bruehe 20|Zwiebeln und geraspelte Möhren anbraten. Linsen, Bulgur und {1500 ml} Brühe dazu und zugedeckt 14 Minuten quellen lassen. Mit Joghurt servieren.|
+Süßkartoffel-Kokos-Suppe mit Fladenbrot|veg|fladenbrot|30||suesskartoffeln 1500, rote_linsen 250, kokosmilch 1, zwiebeln 200, fladenbrot 2, oel 30, bruehe 30|Zwiebeln und Süßkartoffelwürfel anbraten, Linsen und {1500 ml} Brühe dazu und 18 Minuten kochen. Kokosmilch zugeben, pürieren und mit Fladenbrot servieren.|
+Couscous mit Hähnchen und Zucchini|fleisch|couscous|25||couscous 600, haehnchenbrust 500, zucchini 3, tomaten_gehackt 1, zwiebeln 200, oel 40, bruehe 15|Hähnchen in Würfeln durchbraten und herausnehmen. Zwiebeln und Zucchini anbraten, Tomaten dazu und 6 Minuten köcheln. Couscous mit heißer Brühe quellen lassen, alles mischen.|
+Fischstäbchen-Wraps mit Salat und Gurke|fisch|wraps|20||fischstaebchen 2, wraps 2, salat 1, gurke 1, joghurt? 500, tk_kraeuter? 1, oel 20|Fischstäbchen im Ofen backen. Joghurt mit Kräutern verrühren. Wraps anwärmen und mit Fischstäbchen, Salat, Gurke und Joghurt füllen.|
+Quarkkeulchen mit Apfelmus|suess|kartoffeln|35||kartoffeln 1000, quark 500, eier 2, mehl 200, zucker 30, apfelmus 1, oel 60|Kartoffeln weich kochen und zerdrücken. Mit Quark, Eiern, {200 g} Mehl und Zucker verkneten, kleine Fladen formen und in Öl durchbraten. Mit Apfelmus servieren.|
+Arme Ritter mit gebratenen Äpfeln|suess|brot|20||toast 1, eier 5, milch 500, aepfel 1200, butter 40, zucker 20, oel 30|Eier mit Milch verquirlen, Brotscheiben darin wenden und in Öl goldbraun durchbraten. Apfelspalten mit Butter, Zucker und Zimt weich dünsten und dazu servieren.|
+Polenta mit Linsen-Tomaten-Soße|veg|polenta|25||polenta 500, rote_linsen 300, tomaten_passiert 2, moehren? 200, zwiebeln 200, oel 40, bruehe 30|Zwiebeln und fein geriebene Möhren anbraten. Linsen, Tomaten und etwas Wasser dazu und 15 Minuten köcheln. Polenta in {2200 ml} Brühe einrühren und 8 Minuten quellen lassen.|
+Kartoffelsalat mit Ei und Gurke|veg|kartoffeln|35||kartoffeln 2200, eier 8, gurke 2, zwiebeln 100, senf 30, oel 70, essig 50, bruehe 5|Kartoffeln in der Schale kochen, pellen und in Scheiben schneiden. Aus Brühe, Senf, Essig und Öl eine Marinade rühren und mit Gurke und Zwiebeln untermischen. Mit hartgekochten Eiern servieren.|
+Bulgur mit Weißkohl und Tomaten|veg|bulgur|30|9,10,11,12,1,2,3|bulgur 500, weisskohl 1, tomaten_gehackt 2, zwiebeln 200, oel 50, bruehe 20|Kohl in feine Streifen schneiden und mit den Zwiebeln 12 Minuten kräftig anbraten. Bulgur, Tomaten und {900 ml} Brühe dazu und zugedeckt 12 Minuten quellen lassen.|
+Fladenbrot mit Linsencreme und Gurkensalat|veg|fladenbrot|25||fladenbrot 2, rote_linsen 450, gurke 2, zitrone 1, tk_kraeuter? 1, oel 70, essig 20|Linsen in wenig Wasser 12 Minuten weich kochen und mit Öl, Zitronensaft und mildem Paprikapulver pürieren. Gurken mit Essig und Kräutern anmachen. Mit warmem Fladenbrot servieren.|
+Wraps mit Linsen, Möhren und Krautsalat|veg|wraps|25|9,10,11,12,1,2,3|wraps 2, rote_linsen 350, moehren 400, weisskohl 1, joghurt? 250, oel 60, essig 40|Kohl fein hobeln und mit Salz, Essig und Öl durchkneten. Geriebene Möhren anbraten, Linsen mit etwas Wasser dazu und 12 Minuten garen, mild würzen. Alles in die Wraps füllen.|
+Gnocchi-Pfanne mit Erbsen und Zitrone|veg|gnocchi|20||gnocchi 1500, tk_erbsen 750, zitrone 1, zwiebeln 200, hartkaese 100, oel 50|Gnocchi goldbraun braten. Zwiebeln und Erbsen dazu und 6 Minuten garen. Mit Zitronensaft abschmecken und mit Käse servieren.|
+Blumenkohl-Couscous mit Zitrone und Ei|veg|couscous|25||couscous 600, blumenkohl 1, eier 8, zitrone 1, zwiebeln 200, tk_kraeuter? 1, oel 60, bruehe 15|Blumenkohl in kleinen Röschen mit Zwiebeln in Öl 10 Minuten braten. Couscous mit heißer Brühe quellen lassen und mit Zitronensaft und Kräutern untermischen. Mit hartgekochten Eiern servieren.|
 """
 
 
@@ -471,6 +510,9 @@ V6_ARTICLES = ["salami", "maiswaffeln", "brezeln", "cracker"]
 V6_RECIPES = [f"r{i}" for i in range(44, 61)]
 # Mit Datenversion 7 kamen einfache, schnelle Gerichte dazu.
 V7_RECIPES = [f"r{i}" for i in range(61, 71)]
+# Mit Datenversion 8 kamen weitere Beilagen und Gerichte für mehr Abwechslung dazu.
+V8_ARTICLES = ["suesskartoffeln", "fladenbrot", "bulgur", "polenta"]
+V8_RECIPES = [f"r{i}" for i in range(71, 106)]
 
 
 # Brotzeiten aus Version 0.3.3. Hat jemand für eine Woche schon eingekauft, bleiben sie dort stehen.
