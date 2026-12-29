@@ -531,6 +531,17 @@ class App:
             self.data["names"].pop(shop, None)
         return self.state()
 
+    def do_names_set(self, body):
+        """Ein gelerntes Kürzel einem anderen Artikel zuordnen, a leer heißt: gehört zu keinem Artikel."""
+        aid, known = str(body.get("a") or ""), self.data["names"].get(str(body.get("shop")), {}).get(str(body.get("key")))
+        if not known:
+            raise Problem("Dieses Kürzel gibt es nicht mehr.")
+        if aid and aid not in self.data["articles"]:
+            raise Problem("Diesen Artikel gibt es nicht mehr.")
+        if known["a"] != aid:
+            known.update(a=aid, n=0)  # die gemerkte Packung gehörte zum alten Artikel
+        return self.state()
+
     def forget_article(self, aid, unit_only=False):
         """Gelernte Kürzel eines gelöschten Artikels streichen, bei neuer Einheit nur die Menge."""
         for shop, known in list(self.data["names"].items()):
@@ -1352,6 +1363,36 @@ class App:
             new["short"] = short
         self.data["stock"] = [x for x in stock if x["n"] > 1e-6]
 
+    @staticmethod
+    def offers(buy, articles):
+        """Je Position eines Einkaufs mit Artikel, Menge und glaubhaftem Preis: (Artikel, Position, Preis einer Packung)."""
+        for row in buy["items"]:
+            article = articles.get(row["a"])
+            if not article or row["n"] <= 0 or row["price"] <= 0:
+                continue
+            offer = {"price": round(row["price"] / row["count"], 2), "pack": round(row["n"] / row["count"], 3), "date": buy["date"]}
+            if offer["price"] < 0.01 or offer["pack"] < 0.01:
+                continue
+            ratio = preise.unit_price(offer) / (article["guide"] or preise.unit_price(offer))
+            if 1 / preise.PLAUSIBLE / 2 <= ratio <= preise.PLAUSIBLE * 2:  # sonst wahrscheinlich eine falsch gelesene Menge
+                yield article, row, offer
+
+    def price_history(self):
+        """Bezahlte Preise je Artikel aus allen gespeicherten Einkäufen, älteste zuerst, je Einkauf ein Eintrag.
+
+        shop fasst Schreibweisen eines Geschäfts zusammen, label ist der Name vom Einkauf."""
+        out = {}
+        for buy in sorted(self.data["buys"], key=lambda b: b["date"]):
+            sums = {}
+            for article, row, _ in self.offers(buy, self.data["articles"]):
+                total = sums.setdefault(article["id"], [0, 0, 0])
+                for i, k in enumerate(("price", "n", "count")):
+                    total[i] += row[k]
+            for aid, (price, n, count) in sums.items():
+                out.setdefault(aid, []).append({"date": buy["date"], "shop": shop_key(self.data, buy["shop"]), "label": buy["shop"],
+                                                "price": round(price / count, 2), "pack": round(n / count, 3), "unit": price / n})
+        return out
+
     def learn_prices(self, buy, late=False, forget=False):
         """Preise aus einem Einkauf übernehmen, im Großmarkt als Großpackung, sonst als Preis des Markts.
 
@@ -1359,16 +1400,7 @@ class App:
         shop = buy["shop"].strip().lower()
         bulk = shop == self.data["settings"]["bulk"]["name"].strip().lower()
         market = next((m for m, label in preise.MARKETS.items() if shop in (label.lower(), m)), None)
-        for row in buy["items"]:
-            article = self.data["articles"].get(row["a"])
-            if not article or row["n"] <= 0 or row["price"] <= 0:
-                continue
-            offer = {"price": round(row["price"] / row["count"], 2), "pack": round(row["n"] / row["count"], 3), "date": buy["date"]}
-            if offer["price"] < 0.01 or offer["pack"] < 0.01:
-                continue
-            ratio = preise.unit_price(offer) / (article["guide"] or preise.unit_price(offer))
-            if not 1 / preise.PLAUSIBLE / 2 <= ratio <= preise.PLAUSIBLE * 2:
-                continue  # wahrscheinlich eine falsch gelesene Menge
+        for article, _, offer in self.offers(buy, self.data["articles"]):
             known = article.get("bulk") if bulk else article["quotes"].get(market)
             if forget:
                 if known and all(known[k] == v for k, v in offer.items()):
@@ -1658,7 +1690,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version, sys_version = "Wochenplan", ""
     timeout = 30
     TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-             ".css": "text/css; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+             ".css": "text/css; charset=utf-8", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
 
     def reply(self, status, content, kind="application/json; charset=utf-8", extra=None):
         if not isinstance(content, bytes):
@@ -1689,6 +1721,8 @@ class Handler(BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         if path == "/api/state":
             return self.guarded(self._state)
+        if path == "/api/prices/history":
+            return self.guarded(self._history)
         if path == "/api/plan":
             return self.guarded(lambda: self._view(query.removeprefix("week=")))
         if path.startswith("/api/backup/"):
@@ -1711,6 +1745,10 @@ class Handler(BaseHTTPRequestHandler):
     def _state(self):
         with self.app.store.lock:
             return json.loads(json.dumps(self.app.state()))
+
+    def _history(self):
+        with self.app.store.lock:
+            return self.app.price_history()
 
     def _view(self, week):
         with self.app.store.lock:

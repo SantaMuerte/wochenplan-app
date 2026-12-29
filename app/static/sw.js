@@ -1,6 +1,6 @@
 // Legt die Oberfläche auf dem Handy ab, damit sie ohne Netz startet. Die Daten selbst hält app.js im Speicher.
 const CACHE = "wochenplan-1";
-const SHELL = ["/", "/app.js", "/style.css", "/manifest.webmanifest", "/icon.png"];
+const SHELL = ["/", "/app.js", "/style.css", "/manifest.webmanifest", "/icon.png", "/sofia-sans.woff2", "/sofia-sans-condensed.woff2"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -56,7 +56,8 @@ Danach kommt der Plan jeden Sonntag um 8:30 Uhr. War der Server zu der Zeit aus,
 - **Einkauf ändern:** Unter „Mehr“, „Einkäufe und Kassenbons“ tippst du auf einen Einkauf und dann auf „Ändern“. Der Monatsvorrat passt sich an, schon Verbrauchtes bleibt abgezogen.
 - **Kassenbon fotografieren:** Du siehst das Foto zuerst selbst. Erst mit „Senden“ geht es an Claude, gespeichert wird es nicht. Fotografiere einen langen Bon in bis zu vier Abschnitten. Danach siehst du Geschäft, Artikel und Preise und kannst vor dem Speichern alles ändern. Dafür braucht die App den KI-Zugang.
 - **Artikel zuordnen:** Tippe auf das Feld „Artikel suchen“ und gib ein Wort ein, zum Beispiel „mohr“ für Möhren. Kennt die App etwas noch nicht, schlägt sie einen neuen Artikel mit Name und Packung vor. Du kannst ihn anpassen oder auf „Nicht anlegen“ tippen.
-- **Gelernte Kürzel:** Beim Speichern merkt sich die App, was ein Kürzel in diesem Geschäft bedeutet, und trägt es beim nächsten Bon selbst ein. Unter „Mehr“, „Einkäufe und Kassenbons“, „Gelernte Kürzel“ kannst du falsche löschen. Aus schon gespeicherten Einkäufen lernt sie beim Update auf 0.4.2 ebenfalls.
+- **Gelernte Kürzel:** Beim Speichern merkt sich die App, was ein Kürzel in diesem Geschäft bedeutet, und trägt es beim nächsten Bon selbst ein. Unter „Mehr“, „Einkäufe und Kassenbons“, „Gelernte Kürzel“ tippst du ein falsches an und wählst den richtigen Artikel oder löschst es. Das gilt ab dem nächsten Bon, gespeicherte Einkäufe bleiben unverändert. Aus schon gespeicherten Einkäufen lernt sie beim Update auf 0.4.2 ebenfalls.
+- **Preisverlauf:** Der Knopf steht unter „Auswertung“ bei den Ausgaben, sobald ein Einkauf gespeichert ist. Die App vergleicht den bezahlten Preis je Kilo, Liter oder Stück mit dem ältesten Einkauf der letzten zwölf Monate im selben Geschäft. Ein Tipp auf einen Artikel zeigt alle Einkäufe. Es zählen nur Artikel mit Menge und Preis.
 
 ## Reiter „Auswertung“ und KI-Zugang
 

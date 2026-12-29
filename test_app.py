@@ -467,6 +467,29 @@ class T(unittest.TestCase):
             self.buy(id="bon12345", edit=True, items=[{"a": "toast", "name": "VITAL + PRO", "price": 3.78, "count": 2, "n": 2}, {"a": "", "name": "BANANE BW", "price": 3.6}], **week); names = {x["text"]: x["a"] for x in self.app.state()["names"]}; self.assertEqual(names, {"VITAL + PRO": "toast", "TRAGETASCHE": ""})
             self.app.act("backup/restore", {"data": json.dumps(self.app.data)}); self.app.act("names/delete", {"shop": "rewe", "key": "TRAGETASCHE"}); self.assertEqual(len(self.app.state()["names"]), 1); self.app.act("names/delete", {"shop": "x", "key": "y"})
 
+    def test_abbreviation_can_be_reassigned(self):
+        with self.on("2027-01-05"):
+            self.buy(kind="woche", week="2027-01-04", shop="Rewe", items=[{"a": "vollkornbrot", "name": "VITAL + PRO", "price": 3.78, "count": 2, "n": 2}])
+            before, name = json.dumps(self.d["buys"]), {"shop": "rewe", "key": "VITAL PRO"}
+            self.assertEqual(self.app.act("names/set", {**name, "a": "toast"})["names"][0]["a"], "toast"); self.assertEqual(json.dumps(self.d["buys"]), before)
+            row = self.receipt("Rewe", {"text": "VITAL + PRO", "article": "vollkornbrot"})[0]["items"][0]
+            self.assertEqual((row["a"], row["n"], row["guess"]), ("toast", self.d["articles"]["toast"]["pack"], True))  # die Packung des alten Artikels gilt nicht mehr
+            self.app.act("names/set", {**name, "a": ""}); self.assertEqual(self.receipt("Rewe", {"text": "VITAL + PRO", "article": "toast"})[0]["items"][0]["a"], "")
+            for bad in ({**name, "a": "gibtsnicht"}, {"shop": "rewe", "key": "X", "a": "toast"}, {"shop": "x", "key": "VITAL PRO", "a": "toast"}):
+                with self.assertRaises(app.Problem): self.app.act("names/set", bad)
+
+    def test_price_history_from_receipts(self):
+        self.assertEqual(self.app.price_history(), {}); guide = self.d["articles"]["reis"]["guide"]
+        with self.on("2027-01-05"):
+            row = lambda n, by, count=1: {"a": "reis", "name": "REIS", "price": round(n * guide * by, 2), "count": count, "n": n}
+            for bid, date, shop, items in (("neu1", "2027-01-04", "REWE City", [row(2000, 1.2, 2)]), ("alt1", "2026-11-02", "Rewe", [row(1000, 1), row(1000, 1)]),
+                                           ("lidl", "2026-12-01", "Lidl", [row(1000, 0.8), row(1000, 90), {"a": "", "name": "TASCHE", "price": 1}, {"a": "milch", "price": 1, "n": 0}])):
+                self.buy(id=bid, date=date, shop=shop, kind="woche", week="2027-01-04", items=items)
+            found = self.app.price_history(); self.assertEqual(list(found), ["reis"])  # ohne Menge kein Preis je Kilo
+            self.assertEqual([(x["shop"], x["label"], x["date"], x["pack"]) for x in found["reis"]], [("rewe", "Rewe", "2026-11-02", 1000), ("lidl", "Lidl", "2026-12-01", 1000), ("rewe", "REWE City", "2027-01-04", 1000)])
+            for x, by in zip(found["reis"], (1, 0.8, 1.2)): self.assertAlmostEqual(x["unit"] / guide, by, places=1)  # die falsch gelesene Zeile fehlt
+            self.app.act("buy/delete", {"id": "lidl"}); self.assertEqual(len(self.app.price_history()["reis"]), 2)
+
     def test_late_change_keeps_corrected_abbreviations(self):
         with self.on("2027-01-05"):
             row = lambda aid, name="VITAL + PRO": {"a": aid, "name": name, "price": 2, "n": 1}; week = {"kind": "woche", "week": "2027-01-04", "shop": "Rewe"}; names = lambda: {x["text"]: x["a"] for x in self.app.state()["names"]}

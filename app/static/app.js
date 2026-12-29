@@ -179,13 +179,15 @@ const short = (x) => x.toLocaleDateString("de-DE", { day: "numeric", month: "num
 function header(title) {
   const name = week === thisWeek() ? "Diese Woche" : week === nextWeek() ? "Nächste Woche" : title;
   return `<div class="head"><button class="arrow" data-do="week" data-by="-7" aria-label="Eine Woche zurück">‹</button>
-    <h1>${name}<br><span class="soft">${short(dateOf(week))} bis ${short(dateOf(week, 6))}</span></h1>
+    <h1>${name}<br><span class="span">${short(dateOf(week))} bis ${short(dateOf(week, 6))}</span></h1>
     <button class="arrow" data-do="week" data-by="7" aria-label="Eine Woche weiter">›</button></div>`;
 }
+// Wie auf dem Preisschild: große Euro, hochgestellte Cent.
+const tag = (n) => euro(n).replace(/,(\d\d)/, "<sup>,$1</sup>");
 function priceTag(v) {
   const left = state.settings.budget - v.shopping.total;
-  return `<div class="price ${left < 0 ? "over" : ""}"><b>${euro(v.shopping.total)}</b>
-    <span>geschätzt<br>${left >= 0 ? `${euro(left)} unter` : `${euro(-left)} über`} dem Budget</span></div>`;
+  return `<div class="price ${left < 0 ? "over" : ""}"><b>${tag(v.shopping.total)}</b>
+    <span>geschätzt, ${euro(Math.abs(left))}<br>${left < 0 ? "über" : "unter"} dem Budget</span></div>`;
 }
 function netLine() {
   if (!online) return `<p class="net off">Offline. Häkchen werden später übertragen${queue.length ? ` (${queue.length} offen)` : ""}.</p>`;
@@ -209,9 +211,11 @@ const pages = {
     const days = v.plan.days.map((id, i) => {
       const r = state.recipes[id], here = v.people[warm][i], date = dateOf(week, i);
       const without = r ? r.items.filter((x) => x.opt && gone(x)).map((x) => state.articles[x.a]?.name) : [];
-      return `<button class="day ${iso(date) === today() ? "today" : ""}" data-do="day" data-i="${i}">
+      const now = iso(date) === today();
+      return `<button class="day ${now ? "today" : iso(date) < today() ? "past" : ""}" data-do="day" data-i="${i}">
         <span class="wd">${DAYS[i].slice(0, 2)}<small>${short(date)}</small></span>
         <span><span class="dish">${r ? esc(r.name) : here ? "Kein Gericht geplant" : `${WARM[warm]} niemand da`}</span>
+        ${now && r ? `<span class="how">${KINDS[r.kind]}, ${r.minutes} Minuten</span>` : ""}
         ${here && here !== all ? `<span class="badge">für ${here}</span>` : ""}
         ${r?.items.some((x) => !x.opt && !cooked(x)) ? `<span class="soft"><b>Nicht für alle verträglich</b>, für eine Zutat fehlt der Ersatz</span>` : ""}
         ${without.length ? `<span class="soft">Ohne ${esc(without.join(", "))}</span>` : ""}
@@ -221,7 +225,7 @@ const pages = {
       ${auto.error ? `<p class="net off">Der Mailversand hat nicht geklappt: ${esc(auto.error)}</p>` : ""}
       ${online ? "" : netLine()}${priceTag(v)}
       ${state.avoid_known === false ? `<p class="net off">Verträgt bei euch jemand keine Laktose oder kein Kuhmilcheiweiß? <button class="btn" data-do="members">Einstellen</button></p>` : ""}
-      <div class="card">${days}</div>
+      <div class="card days">${days}</div>
       ${supper ? `<p class="soft">Abends gibt es Brotzeit, was ihr mögt. Dafür sind ${euro(supper.price)} eingeplant.</p>` : ""}
       <div class="row"><button class="btn" data-do="who">Wer ist da?</button>
         <button class="btn" data-do="again">Neu zusammenstellen</button>
@@ -247,7 +251,7 @@ const pages = {
       const cats = [...new Set(rows.map((r) => r.cat))];
       return cats.map((c) => {
         const html = rows.filter((r) => r.cat === c).map(row).join("");
-        return html ? `<h3>${esc(c)}</h3><div class="card">${html}</div>` : "";
+        return html ? `<section class="aisle" data-aisle="${state.categories?.indexOf(c)}"><h3>${esc(c)}</h3><div class="card">${html}</div></section>` : "";
       }).join("");
     };
     const fresh = buy(s.main).filter((r) => !r.staple), staples = buy(s.main).filter((r) => r.staple), fixed = s.fixed || [];
@@ -300,7 +304,8 @@ const pages = {
       ${good.length ? `<h2>Lieblingsgerichte</h2>${rows(good.slice(0, 10))}` : ""}
       ${flops.length ? `<h2>Schmeckt uns nicht</h2><p class="soft">Diese Gerichte plant die App nicht mehr ein.</p>${rows(flops.slice(0, 10))}` : ""}
       ${m ? `<h2>Ausgaben</h2><div class="card">${state.months.filter((x, i) => !i || x.total).map((x) => `<div class="line sum"><span>${new Date(x.month + "-15T12:00").toLocaleDateString("de-DE", { month: "long", year: "numeric" })}</span><span>${euro(x.total)} von ${euro(x.budget)}</span></div>${Object.entries(x.shops).sort((a, b) => b[1] - a[1]).map(([shop, sum]) => `<div class="line"><span>${esc(shop)}</span><span>${euro(sum)}</span></div>`).join("")}`).join("")}
-        ${state.buys.length ? `<button class="link" data-do="buys"><span>Alle Einkäufe ansehen</span></button>` : ""}</div>
+        ${state.buys.length ? `<button class="link" data-do="buys"><span>Alle Einkäufe ansehen</span></button>
+        <button class="link" data-do="history"><span><span class="t">Preisverlauf</span><span class="soft">Was teurer oder günstiger geworden ist</span></span></button>` : ""}</div>
       <p class="soft">Gezählt wird, was du als Kassenbon oder Einkauf einträgst.</p>${buyButtons()}` : ""}
       <h2>Monatsauswertung</h2>
       ${last ? `<div class="card pad"><p>${esc(last.text)}</p><p class="soft">Vom ${when(last.at)}, Kosten ${usd(last.usd)}</p></div>` : `<p class="soft">Einmal im Monat schaut sich Claude eure Bewertungen an, beschreibt, was gut ankommt, und schlägt neue Gerichte vor.</p>`}
@@ -339,6 +344,7 @@ const pages = {
       ${link("backups", "Sicherung", state.backups.length ? `Zuletzt am ${stamp(state.backups[0].at)}` : "Noch keine Sicherung")}</div>
       <p class="soft">Nährwerte: Max Rubner-Institut (2025), <a href="https://www.blsdb.de" target="_blank" rel="noopener">Bundeslebensmittelschlüssel 4.0</a>, DOI 10.25826/Data20251217-134202-0, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Auszug, gerundet und auf Portionen umgerechnet.</p>
       <p class="soft">Preise: Aldi Süd von aldi-sued.de, übrige Märkte von <a href="https://prices.openfoodfacts.org" target="_blank" rel="noopener">Open Prices</a>, © Open Food Facts und Mitwirkende, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>.</p>
+      <p class="soft">Schrift: Sofia Sans, Lizenz <a href="https://openfontlicense.org" target="_blank" rel="noopener">OFL 1.1</a>.</p>
       <p class="soft">Wochenplan ${esc(state.version || "")}</p>`;
   },
 };
@@ -356,6 +362,7 @@ function priceLine() {
   return p.last ? `Zuletzt geprüft am ${when(p.last)}` : "Noch nicht geprüft";
 }
 
+const drawBars = (root) => $$("[data-w]", root).forEach((x) => { x.style.width = x.dataset.w + "%"; });
 function render() {
   if (!state) {
     view.innerHTML = `<p class="empty">Keine Verbindung zum Server, und auf diesem Gerät ist noch kein Plan gespeichert.</p><button class="btn main" data-do="reload">Erneut versuchen</button>`;
@@ -363,7 +370,7 @@ function render() {
   }
   week ??= startWeek();
   view.innerHTML = pages[tab]();
-  $$("[data-w]").forEach((x) => { x.style.width = x.dataset.w + "%"; });
+  drawBars(view);
   $$("#tabs button").forEach((b) => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
 }
 // Beim Hintergrundabgleich nichts neu zeichnen, während jemand tippt.
@@ -676,9 +683,32 @@ const actions = {
   "new-drop": (b) => { Object.assign(form.items[b.closest("[data-i]").dataset.i], { new: null, skip: true }); drawBuy(true); },
   "shot-del": (b) => { form.shots.splice(b.dataset.i, 1); if (form.shots.length) drawShots(); else sheet.close(); },
   "shots-send": () => readReceipt(form.shots.map((c) => c.toDataURL("image/jpeg", 0.85))),
-  names: () => open("Gelernte Kürzel", `<p class="soft">So heißen eure Artikel auf den Kassenbons. Beim nächsten Bon trägt die App sie von allein ein. Stimmt eines nicht, lösche es hier oder ordne es beim nächsten Bon anders zu.</p>
-    <div class="card">${state.names.map((x) => `<div class="line"><span>${esc(x.text)}<span class="soft">${esc(x.label)}: ${esc(state.articles[x.a]?.name || "kein Artikel")}</span></span><span><button class="btn bad" data-do="name-del" data-shop="${esc(x.shop)}" data-key="${esc(x.key)}" aria-label="${esc(x.text)} löschen">Löschen</button></span></div>`).join("") || `<p class="empty">&nbsp; Noch nichts gelernt.</p>`}</div>`),
-  "name-del": async (b) => { if (await saveState("names/delete", { shop: b.dataset.shop, key: b.dataset.key }, "Gelöscht.")) { const top = sheet.scrollTop; actions.names(); sheet.scrollTop = top; } },
+  names: () => open("Gelernte Kürzel", `<p class="soft">So heißen eure Artikel auf den Kassenbons. Beim nächsten Bon trägt die App sie von allein ein. Stimmt eines nicht, tippe es an und wähle den richtigen Artikel.</p>
+    <div class="card">${state.names.map((x) => `<button class="link" data-do="name" data-shop="${esc(x.shop)}" data-key="${esc(x.key)}"><span>${esc(x.text)}<span class="soft">${esc(x.label)}: ${esc(state.articles[x.a]?.name || "kein Artikel")}</span></span></button>`).join("") || `<p class="empty">&nbsp; Noch nichts gelernt.</p>`}</div>`),
+  name: (b) => {
+    const { shop, key } = b.dataset, x = state.names.find((y) => y.shop === shop && y.key === key);
+    form = { name: { shop, key }, top: sheet.scrollTop };
+    open(x.text, `<p>Auf Bons von ${esc(x.label)} steht das für: <b>${esc(state.articles[x.a]?.name || "keinen Artikel")}</b></p>
+      <p class="soft">Eine neue Zuordnung gilt ab dem nächsten Bon. Gespeicherte Einkäufe bleiben, wie sie sind, dort änderst du den Artikel im Einkauf selbst.</p>
+      <label class="field"><span>Richtigen Artikel suchen</span><input type="search" data-name-find autocomplete="off" autocorrect="off" spellcheck="false"></label>
+      <div class="card" id="name-hits">${nameHits("")}</div>
+      <div class="row">${x.a ? `<button class="btn" data-do="name-set" data-id="">Keinem Artikel zuordnen</button>` : ""}<button class="btn bad" data-do="name-del">Kürzel löschen</button></div>`);
+  },
+  "name-set": (b) => nameSaved("names/set", { a: b.dataset.id }, "Neu zugeordnet."),
+  "name-del": () => nameSaved("names/delete", {}, "Gelöscht."),
+  history: async () => {
+    const all = await run(() => api("prices/history"));
+    if (all) { form = { history: all }; drawHistory(); }
+  },
+  "history-back": () => { const top = form.top; drawHistory(); sheet.scrollTop = top; },
+  "history-show": (b) => {
+    const a = state.articles[b.dataset.id], rows = form.history[a.id], most = Math.max(...rows.map((r) => r.unit));
+    form.top = sheet.scrollTop;
+    open(a.name, `<p class="soft">Bezahlter Preis je ${baseUnit(a)}, neuester Einkauf zuerst.</p>
+      <div class="card">${[...rows].reverse().map((r) => `<div class="paid"><span>${esc(r.label)}<span class="soft">${when(r.date)}, ${euro(r.price)} für ${amountOf(r.pack, a)}</span></span><b>${unitEuro(r.unit, a)}</b><div class="meter"><i data-w="${100 * r.unit / most}"></i></div></div>`).join("")}</div>
+      <div class="row"><button class="btn" data-do="history-back">Zurück zur Übersicht</button></div>`);
+    drawBars(sheet);
+  },
   "receipt-again": () => readReceipt(form.images),
   buys: () => open("Einkäufe und Kassenbons", `${buyButtons()}<div class="card">${state.buys.map((x) => `<button class="link" data-do="buy-show" data-id="${esc(x.id)}"><span>${esc(x.shop)}<span class="soft">${when(x.date)}, ${x.kind === "vorrat" ? `Monatsvorrat für ${x.weeks} Wochen` : "Wocheneinkauf"}</span></span><span>${euro(x.total)}</span></button>`).join("") || `<p class="empty">&nbsp; Noch kein Einkauf eingetragen.</p>`}</div>
     ${state.names.length ? `<button class="btn" data-do="names">Gelernte Kürzel (${state.names.length})</button>` : ""}`),
@@ -779,6 +809,41 @@ const actions = {
   },
   "article-del": async (b) => { if (confirmTwice(b) && await saveState("article/delete", { id: b.dataset.id }, "Gelöscht.")) actions.articles(); },
 };
+// ---------- Gelernte Kürzel und Preisverlauf ----------
+const nameHits = (text) => (text.trim() ? findArticles(text) : Object.values(state.articles).sort((a, b) => a.name.localeCompare(b.name, "de")))
+  .map((a) => `<button class="link" data-do="name-set" data-id="${esc(a.id)}"><span>${esc(a.name)}</span></button>`).join("") || `<p class="empty">&nbsp; Nichts gefunden.</p>`;
+async function nameSaved(path, change, ok) {
+  const { name, top } = form;
+  const mine = form;
+  if (await saveState(path, { ...name, ...change }, ok) && form === mine) { actions.names(); sheet.scrollTop = top; }
+}
+const baseUnit = (a) => ({ g: "kg", ml: "l" })[a.unit] || "Stück";
+const unitEuro = (x, a) => euro(a.unit === "Stk" ? x : x * 1000);
+const amountOf = (n, a) => a.unit === "Stk" ? `${num(n)} Stück` : n >= 1000 ? `${num(n / 1000)} ${baseUnit(a)}` : `${num(n)} ${a.unit}`;
+// Verglichen wird nur im selben Geschäft, sonst sähe ein Wechsel des Markts wie eine Preiserhöhung aus:
+// der letzte Einkauf gegen den ältesten der zwölf Monate davor.
+function priceChange(rows) {
+  for (const last of [...rows].reverse()) {
+    const since = iso(dateOf(last.date, -365)), first = rows.find((r) => r.shop === last.shop && r.date >= since);
+    if (first.date < last.date) return { first, last, by: Math.round(100 * (last.unit / first.unit - 1)) };
+  }
+  return null;
+}
+function drawHistory() {
+  const list = Object.entries(form.history).filter(([id]) => state.articles[id]).map(([id, rows]) => ({ a: state.articles[id], rows, c: priceChange(rows) }))
+    .sort((x, y) => x.a.name.localeCompare(y.a.name, "de"));
+  const row = ({ a, rows, c }) => `<button class="link" data-do="history-show" data-id="${esc(a.id)}"><span>${esc(a.name)}<span class="soft">${c
+    ? `${esc(c.last.label)}, seit ${when(c.first.date)}<br>${unitEuro(c.first.unit, a)} → ${unitEuro(c.last.unit, a)} je ${baseUnit(a)}`
+    : `${esc(rows.at(-1).label)}, ${when(rows.at(-1).date)}`}</span></span>${c ? `<b class="change ${c.by > 0 ? "up" : c.by < 0 ? "down" : ""}">${c.by > 0 ? "+" : c.by < 0 ? "−" : ""}${Math.abs(c.by)} %</b>` : `<span class="cost">${unitEuro(rows.at(-1).unit, a)}<br><span class="soft">je ${baseUnit(a)}</span></span>`}</button>`;
+  const part = (title, rows, text = "") => rows.length ? `<h2>${title}</h2>${text}<div class="card">${rows.map(row).join("")}</div>` : "";
+  open("Preisverlauf", list.length ? `<p class="soft">Was ihr laut euren Kassenbons bezahlt habt. Verglichen wird der letzte Einkauf mit dem ältesten der zwölf Monate davor, immer im selben Geschäft.</p>
+    ${part("Teurer geworden", list.filter((x) => x.c?.by > 0).sort((x, y) => y.c.by - x.c.by))}
+    ${part("Günstiger geworden", list.filter((x) => x.c?.by < 0).sort((x, y) => x.c.by - y.c.by))}
+    ${part("Gleich geblieben", list.filter((x) => x.c?.by === 0))}
+    ${part("Noch ohne Vergleich", list.filter((x) => !x.c), `<p class="soft">Der Vergleich kommt, sobald ihr den Artikel im selben Geschäft noch einmal kauft.</p>`)}`
+    : `<p class="empty">Noch keine Preise. Sie kommen aus Kassenbons und Einkäufen, bei denen Artikel mit Menge und Preis eingetragen sind.</p>`);
+}
+
 // ---------- Einkäufe, Kassenbon und Großmarkt ----------
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("");
 function newBuy(change = {}) {
@@ -1037,6 +1102,7 @@ document.addEventListener("input", (e) => {
   else if (t.dataset.bi) form.items[t.closest("[data-i]").dataset.i][t.dataset.bi] = t.value.trim(), $(".each", t.closest(".buy")).textContent = each(form.items[t.closest("[data-i]").dataset.i]);
   else if (t.dataset.new) form.items[t.closest("[data-i]").dataset.i].new[t.dataset.new] = t.value;
   else if ("find" in t.dataset) showHits(t);
+  else if ("nameFind" in t.dataset) $("#name-hits").innerHTML = nameHits(t.value);
   else if (t.dataset.avoid) form.avoid = form.avoid.filter((x) => x !== t.dataset.avoid).concat(t.checked ? t.dataset.avoid : []);
   else if (t.name === "plant_share") form.plant_share = t.value;
   else if (t.name === "price" && t.form?.auto) t.form.auto.checked = false; // ein eigener Preis soll stehen bleiben
