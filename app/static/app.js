@@ -48,7 +48,7 @@ async function api(path, body) {
   } catch (e) {
     if (res && !(e instanceof SyntaxError) && e.name !== "AbortError") throw e;
     online = false;
-    throw new Offline("Keine Verbindung zum Server. Diese Änderung geht erst wieder mit Verbindung.");
+    throw new Offline(body === undefined ? "Keine Verbindung zum Server. Das geht erst wieder mit Verbindung." : "Keine Verbindung zum Server. Diese Änderung geht erst wieder mit Verbindung.");
   } finally { clearTimeout(timer); }
 }
 
@@ -681,7 +681,7 @@ const actions = {
   },
   "hit-new": (b) => { Object.assign(form.items[b.closest("[data-i]").dataset.i], { a: "", skip: false, new: { name: b.dataset.name, unit: "Stk", pack: 1, cat: state.categories[5] } }); drawBuy(true); },
   "new-drop": (b) => { Object.assign(form.items[b.closest("[data-i]").dataset.i], { new: null, skip: true }); drawBuy(true); },
-  "shot-del": (b) => { form.shots.splice(b.dataset.i, 1); if (form.shots.length) drawShots(); else sheet.close(); },
+  "shot-del": (b) => { form.shots.splice(b.dataset.i, 1); if (form.shots.length) return drawShots(); form = null; sheet.close(); },
   "shots-send": () => readReceipt(form.shots.map((c) => c.toDataURL("image/jpeg", 0.85))),
   names: () => open("Gelernte Kürzel", `<p class="soft">So heißen eure Artikel auf den Kassenbons. Beim nächsten Bon trägt die App sie von allein ein. Stimmt eines nicht, tippe es an und wähle den richtigen Artikel.</p>
     <div class="card">${state.names.map((x) => `<button class="link" data-do="name" data-shop="${esc(x.shop)}" data-key="${esc(x.key)}"><span>${esc(x.text)}<span class="soft">${esc(x.label)}: ${esc(state.articles[x.a]?.name || "kein Artikel")}</span></span></button>`).join("") || `<p class="empty">&nbsp; Noch nichts gelernt.</p>`}</div>`),
@@ -815,7 +815,7 @@ const nameHits = (text) => (text.trim() ? findArticles(text) : Object.values(sta
 async function nameSaved(path, change, ok) {
   const { name, top } = form;
   const mine = form;
-  if (await saveState(path, { ...name, ...change }, ok) && form === mine) { actions.names(); sheet.scrollTop = top; }
+  if (await saveState(path, { ...name, ...change }, ok) && form === mine) { actions.names(); sheet.scrollTop = top; toast(ok); } // das neue Fenster hat die Meldung ersetzt
 }
 const baseUnit = (a) => ({ g: "kg", ml: "l" })[a.unit] || "Stück";
 const unitEuro = (x, a) => euro(a.unit === "Stk" ? x : x * 1000);
