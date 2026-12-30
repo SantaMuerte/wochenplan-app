@@ -5,15 +5,19 @@
 # und das Serverzertifikat wird erneuert, wenn es in weniger als 90 Tagen abläuft.
 set -euo pipefail
 
-NAME=HTTPS
+NAME=Wochenplan-HTTPS
+OLD=HTTPS # So hieß der Container zuerst.
+ICON=https://raw.githubusercontent.com/SantaMuerte/wochenplan-app/main/app/static/icon.png
 IMAGE=nginx:stable-alpine
 IP=${1:-}
 APP_PORT=${WOCHENPLAN_PORT:-8580}
 CERT_PORT=8581
 DIR=${HTTPS_DIR:-/mnt/user/appdata/https}
 TEMPLATES=${WOCHENPLAN_TEMPLATES:-/boot/config/plugins/dockerMan/templates-user}
+CACHE=${WOCHENPLAN_CACHE:-/usr/local/emhttp/state/plugins/dynamix.docker.manager/docker.json}
 
 fail() { echo; echo "FEHLER: $*" >&2; exit 1; }
+ours() { [ "$(docker inspect -f '{{index .Config.Labels "wochenplan.https"}}' "$1" 2>/dev/null)" = 1 ]; }
 used() { (exec 3<>"/dev/tcp/$IP/$1") 2>/dev/null; }
 
 [ "$(id -u)" = 0 ] || fail "Bitte im Unraid-Terminal als root ausführen."
@@ -24,12 +28,10 @@ docker info >/dev/null 2>&1 || fail "Docker läuft nicht."
 [ -d "$(dirname "$DIR")" ] || fail "Der Ordner $(dirname "$DIR") fehlt."
 used "$APP_PORT" || fail "Der Wochenplan antwortet nicht auf $IP:$APP_PORT. Läuft der Container?"
 
-EXISTS=
-if docker inspect "$NAME" >/dev/null 2>&1; then
-  [ "$(docker inspect -f '{{index .Config.Labels "wochenplan.https"}}' "$NAME")" = 1 ] ||
-    fail "Es gibt schon einen anderen Container mit dem Namen $NAME. Ich habe nichts geändert."
-  EXISTS=1
-else
+if docker inspect "$NAME" >/dev/null 2>&1 && ! ours "$NAME"; then
+  fail "Es gibt schon einen anderen Container mit dem Namen $NAME. Ich habe nichts geändert."
+fi
+if ! ours "$NAME" && ! ours "$OLD"; then
   for p in 443 $CERT_PORT; do
     used "$p" && fail "Port $p ist auf $IP schon belegt. Ich habe nichts geändert."
   done
@@ -111,13 +113,18 @@ server {
 CONF
 
 echo "3/3 Starte den Webserver ..."
-[ -z "$EXISTS" ] || docker rm -f "$NAME" >/dev/null
+if ours "$NAME"; then docker rm -f "$NAME" >/dev/null; fi
+if ours "$OLD"; then
+  docker rm -f "$OLD" >/dev/null
+  rm -f "$TEMPLATES/my-$OLD.xml"
+fi
 # Fest an die Heimnetz-Adresse gebunden, weil Unraid Port 443 intern selbst nutzt.
 OPTS="--restart=always -p $IP:443:443 -p $IP:$CERT_PORT:8581 --read-only --tmpfs /run --tmpfs /tmp --tmpfs /var/cache/nginx --cap-drop=ALL --cap-add=CHOWN --cap-add=SETUID --cap-add=SETGID --cap-add=NET_BIND_SERVICE --security-opt=no-new-privileges --label wochenplan.https=1"
 # shellcheck disable=SC2086
 docker run -d --name "$NAME" $OPTS -e TZ=Europe/Berlin \
   -v "$DIR/conf:/etc/nginx/conf.d:ro" -v "$DIR/tls:/etc/nginx/tls:ro" -v "$DIR/public:/public:ro" \
   -l net.unraid.docker.managed=dockerman -l "net.unraid.docker.webui=https://$IP/" \
+  -l "net.unraid.docker.icon=$ICON" \
   "$IMAGE" >/dev/null || fail "Der Webserver startet nicht."
 
 if [ -d "$(dirname "$TEMPLATES")" ]; then
@@ -132,6 +139,7 @@ if [ -d "$(dirname "$TEMPLATES")" ]; then
   <Privileged>false</Privileged>
   <Overview>Sichere Adresse (https) für Dienste im Heimnetz.</Overview>
   <WebUI>https://$IP/</WebUI>
+  <Icon>$ICON</Icon>
   <ExtraParams>$OPTS</ExtraParams>
   <PostArgs/>
   <Config Name="Einstellungen" Target="/etc/nginx/conf.d" Default="" Mode="ro" Description="" Type="Path" Display="advanced" Required="true" Mask="false">$DIR/conf</Config>
@@ -140,6 +148,13 @@ if [ -d "$(dirname "$TEMPLATES")" ]; then
   <Config Name="Zeitzone" Target="TZ" Default="Europe/Berlin" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">Europe/Berlin</Config>
 </Container>
 XML
+fi
+
+# Unraid merkt sich Symbole je Container. Die alten Einträge müssen weg, damit das neue Symbol erscheint.
+if [ -f "$CACHE" ] && command -v php >/dev/null; then
+  php -r '$f = $argv[1]; $d = json_decode(file_get_contents($f), true);
+    if (is_array($d)) { unset($d[$argv[2]], $d[$argv[3]]); file_put_contents($f, json_encode($d, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)); }' \
+    -- "$CACHE" "$NAME" "$OLD" || true
 fi
 
 CODE=
